@@ -43,17 +43,32 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.times
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import com.amanai.data.local.PreferenceManager
 import com.amanai.app.theme.AmanAiTheme
 
 @Composable
 fun AlertDelayConfigScreen(
     modifier: Modifier = Modifier,
+    preferenceManager: PreferenceManager? = null,
     onSaveSettings: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
     onWeatherClick: () -> Unit = {},
     onForecastClick: () -> Unit = {},
     onSafetyClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {}
 ) {
+    var selectedDelay by remember { 
+        mutableStateOf(preferenceManager?.alertDelay ?: 10) 
+    }
+
+    val saveAndNavigate = {
+        preferenceManager?.alertDelay = selectedDelay
+        onSaveSettings()
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -72,9 +87,20 @@ fun AlertDelayConfigScreen(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
-                .padding(top = 24.dp, bottom = 100.dp),
+                .padding(top = 16.dp, bottom = 100.dp),
             horizontalAlignment = Alignment.Start
         ) {
+            if (onBack != null) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    BackArrowIcon(tint = AlertNavy)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
             DelayIconBadge()
             Spacer(modifier = Modifier.height(20.dp))
             Text(
@@ -93,13 +119,19 @@ fun AlertDelayConfigScreen(
                 color = AlertBodyText
             )
             Spacer(modifier = Modifier.height(24.dp))
-            DelayPresetRow()
+            DelayPresetRow(
+                selectedDelay = selectedDelay,
+                onDelayChange = { selectedDelay = it }
+            )
             Spacer(modifier = Modifier.height(18.dp))
-            CustomDelayCard()
+            CustomDelayCard(
+                delay = selectedDelay,
+                onDelayChange = { selectedDelay = it }
+            )
             Spacer(modifier = Modifier.height(20.dp))
             DelayInfoNotice()
             Spacer(modifier = Modifier.height(28.dp))
-            SaveSettingsButton(onClick = onSaveSettings)
+            SaveSettingsButton(onClick = saveAndNavigate)
         }
 
         AlertBottomNav(
@@ -130,7 +162,10 @@ private fun DelayIconBadge() {
 }
 
 @Composable
-private fun DelayPresetRow() {
+private fun DelayPresetRow(
+    selectedDelay: Int,
+    onDelayChange: (Int) -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -139,19 +174,22 @@ private fun DelayPresetRow() {
             modifier = Modifier.weight(1f),
             seconds = "5s",
             label = "INSTANT",
-            selected = false
+            selected = selectedDelay == 5,
+            onClick = { onDelayChange(5) }
         )
         DelayPresetChip(
             modifier = Modifier.weight(1f),
             seconds = "10s",
             label = "STANDARD",
-            selected = true
+            selected = selectedDelay == 10,
+            onClick = { onDelayChange(10) }
         )
         DelayPresetChip(
             modifier = Modifier.weight(1f),
             seconds = "30s",
             label = "EXTENDED",
-            selected = false
+            selected = selectedDelay == 30,
+            onClick = { onDelayChange(30) }
         )
     }
 }
@@ -161,10 +199,13 @@ private fun DelayPresetChip(
     modifier: Modifier = Modifier,
     seconds: String,
     label: String,
-    selected: Boolean
+    selected: Boolean,
+    onClick: () -> Unit
 ) {
     Surface(
-        modifier = modifier.height(60.dp),
+        modifier = modifier
+            .height(60.dp)
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         color = if (selected) AlertNavy else AlertPresetCard,
         shadowElevation = if (selected) 8.dp else 0.dp
@@ -194,7 +235,10 @@ private fun DelayPresetChip(
 }
 
 @Composable
-private fun CustomDelayCard() {
+private fun CustomDelayCard(
+    delay: Int,
+    onDelayChange: (Int) -> Unit
+) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -224,7 +268,7 @@ private fun CustomDelayCard() {
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    text = "10",
+                    text = delay.toString(),
                     style = AlertBodyStyle.copy(
                         fontSize = 34.sp,
                         lineHeight = 34.sp,
@@ -244,7 +288,17 @@ private fun CustomDelayCard() {
                 )
             }
             Spacer(modifier = Modifier.height(22.dp))
-            StaticDelaySlider(progress = 0.12f)
+            
+            val progress = ((delay - 3f) / (60f - 3f)).coerceIn(0f, 1f)
+            
+            InteractiveDelaySlider(
+                progress = progress,
+                onProgressChange = { newProgress ->
+                    val newDelay = (3 + (newProgress * (60 - 3))).toInt()
+                    onDelayChange(newDelay)
+                }
+            )
+            
             Spacer(modifier = Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
                 Text(
@@ -270,14 +324,27 @@ private fun CustomDelayCard() {
 }
 
 @Composable
-private fun StaticDelaySlider(progress: Float) {
+private fun InteractiveDelaySlider(
+    progress: Float,
+    onProgressChange: (Float) -> Unit
+) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(20.dp),
+            .height(24.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    onProgressChange((offset.x / size.width).coerceIn(0f, 1f))
+                }
+            }
+            .pointerInput(Unit) {
+                detectDragGestures { change, _ ->
+                    onProgressChange((change.position.x / size.width).coerceIn(0f, 1f))
+                }
+            },
         contentAlignment = Alignment.CenterStart
     ) {
-        val knobSize = 14.dp
+        val knobSize = 16.dp
         val clamped = progress.coerceIn(0f, 1f)
         val knobOffset: Dp = (maxWidth - knobSize) * clamped
 
@@ -468,6 +535,15 @@ private fun StopwatchIcon(
             strokeWidth = 1.8.dp.toPx(),
             cap = StrokeCap.Round
         )
+    }
+}
+@Composable
+private fun BackArrowIcon(modifier: Modifier = Modifier, tint: Color) {
+    Canvas(modifier = modifier.size(20.dp)) {
+        val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawLine(tint, Offset(size.width * 0.8f, size.height * 0.5f), Offset(size.width * 0.2f, size.height * 0.5f), strokeWidth = stroke.width, cap = stroke.cap)
+        drawLine(tint, Offset(size.width * 0.45f, size.height * 0.25f), Offset(size.width * 0.2f, size.height * 0.5f), strokeWidth = stroke.width, cap = stroke.cap)
+        drawLine(tint, Offset(size.width * 0.45f, size.height * 0.75f), Offset(size.width * 0.2f, size.height * 0.5f), strokeWidth = stroke.width, cap = stroke.cap)
     }
 }
 

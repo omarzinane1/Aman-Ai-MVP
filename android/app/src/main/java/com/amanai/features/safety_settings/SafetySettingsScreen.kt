@@ -41,16 +41,34 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amanai.app.theme.AmanAiTheme
+import android.content.Intent
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
 fun SafetySettingsScreen(
     modifier: Modifier = Modifier,
     onEmergencyContactsClick: () -> Unit = {},
+    onAccountDetailClick: () -> Unit = {},
+    onAiSensitivityClick: () -> Unit = {},
+    onSmartWatchClick: () -> Unit = {},
+    onVaultSecurityClick: () -> Unit = {},
+    onAlertDelayClick: () -> Unit = {},
     onWeatherClick: () -> Unit = {},
     onForecastClick: () -> Unit = {},
     onSafetyClick: () -> Unit = {},
-    onSettingsClick: () -> Unit = {}
+    onSettingsClick: () -> Unit = {},
+    viewModel: SafetySettingsViewModel = viewModel()
 ) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        viewModel.loadSettings(context)
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -93,7 +111,12 @@ fun SafetySettingsScreen(
                 text = "AI DETECTION SENSITIVITY"
             )
             Spacer(modifier = Modifier.height(10.dp))
-            DetectionSensitivityCard()
+            DetectionSensitivityCard(
+                riskScore = uiState.riskScore,
+                autoEscalate = uiState.isAutoEscalate,
+                onToggleAutoEscalate = { viewModel.toggleAutoEscalate(context, it) },
+                onClick = onAiSensitivityClick
+            )
             Spacer(modifier = Modifier.height(14.dp))
 
             SectionHeader(
@@ -101,7 +124,34 @@ fun SafetySettingsScreen(
                 text = "VAULT SECURITY"
             )
             Spacer(modifier = Modifier.height(10.dp))
-            VaultSecurityCard()
+            VaultSecurityCard(
+                isBiometricEnabled = uiState.isBiometricEnabled,
+                onToggleBiometric = {
+                    viewModel.toggleBiometric(context, !uiState.isBiometricEnabled) {
+                        // Enrollment needed
+                        val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                            Intent(android.provider.Settings.ACTION_BIOMETRIC_ENROLL).apply {
+                                putExtra(android.provider.Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                            }
+                        } else {
+                            Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
+                        }
+                        context.startActivity(intent)
+                    }
+                },
+                onClick = onVaultSecurityClick
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            SectionHeader(
+                icon = SettingsSectionIcon.Smartwatch,
+                text = "HARDWARE & SYNC"
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            SmartwatchSyncCard(
+                isConnected = uiState.isWatchConnected,
+                onClick = onSmartWatchClick
+            )
             Spacer(modifier = Modifier.height(14.dp))
 
             SectionHeader(
@@ -109,9 +159,23 @@ fun SafetySettingsScreen(
                 text = "ACCOUNT DETAILS"
             )
             Spacer(modifier = Modifier.height(10.dp))
-            AccountDetailsCard(onEmergencyContactsClick = onEmergencyContactsClick)
+            AccountDetailsCard(
+                onEmergencyContactsClick = onEmergencyContactsClick,
+                onAlertDelayClick = onAlertDelayClick,
+                onAccountDetailClick = onAccountDetailClick
+            )
             Spacer(modifier = Modifier.height(14.dp))
-            DangerZoneCard()
+
+            SectionHeader(
+                icon = SettingsSectionIcon.Account,
+                text = "DEVELOPER SETTINGS"
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            DeveloperSettingsCard(
+                apiBaseUrl = uiState.apiBaseUrl,
+                onUrlChange = { viewModel.updateApiBaseUrl(context, it) }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
             Spacer(modifier = Modifier.height(12.dp))
         }
 
@@ -182,9 +246,16 @@ private fun SectionHeader(icon: SettingsSectionIcon, text: String) {
 }
 
 @Composable
-private fun DetectionSensitivityCard() {
+private fun DetectionSensitivityCard(
+    riskScore: Float,
+    autoEscalate: Boolean,
+    onToggleAutoEscalate: (Boolean) -> Unit,
+    onClick: () -> Unit = {}
+) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         color = Color.White,
         shadowElevation = 0.dp
@@ -208,26 +279,31 @@ private fun DetectionSensitivityCard() {
                     color = SettingsNavy
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                StatusPill(text = "OPTIMIZED")
+                StatusPill(
+                    text = if (riskScore > 0.7f) "VIGILANT" else "OPTIMIZED",
+                    color = if (riskScore > 0.7f) SettingsDanger else SettingsGreenSoft,
+                    textColor = if (riskScore > 0.7f) Color.White else SettingsGreenText
+                )
             }
             Spacer(modifier = Modifier.height(10.dp))
-            SensitivityScale()
+            SensitivityScale(riskScore)
             Spacer(modifier = Modifier.height(14.dp))
             SettingToggleRow(
                 title = "Auto-Escalation",
                 subtitle = "AI will notify authorities if high risk is detected.",
-                checked = true
+                checked = autoEscalate,
+                onToggle = onToggleAutoEscalate
             )
         }
     }
 }
 
 @Composable
-private fun StatusPill(text: String) {
+private fun StatusPill(text: String, color: Color = SettingsGreenSoft, textColor: Color = SettingsGreenText) {
     Box(
         modifier = Modifier
             .height(16.dp)
-            .background(SettingsGreenSoft, RoundedCornerShape(8.dp))
+            .background(color, RoundedCornerShape(8.dp))
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -239,13 +315,13 @@ private fun StatusPill(text: String) {
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp
             ),
-            color = SettingsGreenText
+            color = textColor
         )
     }
 }
 
 @Composable
-private fun SensitivityScale() {
+private fun SensitivityScale(riskScore: Float) {
     Column {
         Box(
             modifier = Modifier
@@ -255,9 +331,9 @@ private fun SensitivityScale() {
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.58f)
+                    .fillMaxWidth(riskScore.coerceIn(0f, 1f))
                     .height(3.dp)
-                    .background(SettingsScaleActive, RoundedCornerShape(2.dp))
+                    .background(if (riskScore > 0.7f) SettingsDanger else SettingsScaleActive, RoundedCornerShape(2.dp))
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -290,7 +366,7 @@ private fun SensitivityScale() {
 }
 
 @Composable
-private fun SettingToggleRow(title: String, subtitle: String, checked: Boolean) {
+private fun SettingToggleRow(title: String, subtitle: String, checked: Boolean, onToggle: (Boolean) -> Unit = {}) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -319,14 +395,19 @@ private fun SettingToggleRow(title: String, subtitle: String, checked: Boolean) 
             )
         }
         Spacer(modifier = Modifier.width(10.dp))
-        TogglePill(checked = checked, dark = true)
+        TogglePill(checked = checked, dark = true, onToggle = { onToggle(!checked) })
     }
 }
 
 @Composable
-private fun VaultSecurityCard() {
+private fun VaultSecurityCard(
+    isBiometricEnabled: Boolean,
+    onToggleBiometric: () -> Unit,
+    onClick: () -> Unit = {}
+) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = SettingsVaultBlue,
         shadowElevation = 0.dp
@@ -337,7 +418,9 @@ private fun VaultSecurityCard() {
                 .padding(horizontal = 14.dp, vertical = 14.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onClick),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 InfoLeadingIcon(
@@ -426,14 +509,22 @@ private fun VaultSecurityCard() {
                         color = SettingsVaultSubtext
                     )
                 }
-                TogglePill(checked = true, dark = false)
+                TogglePill(
+                    checked = isBiometricEnabled,
+                    dark = false,
+                    onToggle = onToggleBiometric
+                )
             }
         }
     }
 }
 
 @Composable
-private fun TogglePill(checked: Boolean, dark: Boolean) {
+private fun TogglePill(
+    checked: Boolean,
+    dark: Boolean,
+    onToggle: () -> Unit = {}
+) {
     val track = if (checked) {
         if (dark) SettingsNavy else SettingsGreenTrack
     } else {
@@ -446,6 +537,7 @@ private fun TogglePill(checked: Boolean, dark: Boolean) {
             .width(30.dp)
             .height(16.dp)
             .background(track, RoundedCornerShape(10.dp))
+            .clickable(onClick = onToggle)
             .padding(horizontal = 2.dp),
         contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
     ) {
@@ -458,9 +550,72 @@ private fun TogglePill(checked: Boolean, dark: Boolean) {
 }
 
 @Composable
-private fun AccountDetailsCard(onEmergencyContactsClick: () -> Unit) {
+private fun SmartwatchSyncCard(isConnected: Boolean, onClick: () -> Unit = {}) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White,
+        shadowElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                InfoLeadingIcon(
+                    icon = SettingsRowIcon.Smartwatch,
+                    dark = false
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "Smartwatch Synchronization",
+                        style = SettingsBodyStyle.copy(
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = SettingsNavy
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (isConnected) "Syncing real-time health data." else "Pair your watch for biometric alerts.",
+                        style = SettingsBodyStyle.copy(
+                            fontSize = 7.sp,
+                            lineHeight = 10.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = SettingsBody
+                    )
+                }
+                StatusPill(
+                    text = if (isConnected) "CONNECTED" else "OFFLINE",
+                    color = if (isConnected) SettingsGreenSoft else Color(0xFFF1F5F9),
+                    textColor = if (isConnected) SettingsGreenText else Color.Gray
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountDetailsCard(
+    onEmergencyContactsClick: () -> Unit,
+    onAlertDelayClick: () -> Unit = {},
+    onAccountDetailClick: () -> Unit = {}
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onAccountDetailClick),
         shape = RoundedCornerShape(18.dp),
         color = SettingsCardSoft,
         shadowElevation = 0.dp
@@ -471,14 +626,6 @@ private fun AccountDetailsCard(onEmergencyContactsClick: () -> Unit) {
                 .padding(horizontal = 14.dp, vertical = 8.dp)
         ) {
             AccountRow(
-                icon = SettingsRowIcon.Email,
-                title = "Email Address",
-                subtitle = "aman.safe@example.com",
-                showChevron = true,
-                danger = false,
-                onClick = null
-            )
-            AccountRow(
                 icon = SettingsRowIcon.Contacts,
                 title = "Emergency Contacts",
                 subtitle = "3 contacts registered",
@@ -487,12 +634,12 @@ private fun AccountDetailsCard(onEmergencyContactsClick: () -> Unit) {
                 onClick = onEmergencyContactsClick
             )
             AccountRow(
-                icon = SettingsRowIcon.SignOut,
-                title = "Sign Out",
-                subtitle = null,
-                showChevron = false,
-                danger = true,
-                onClick = null
+                icon = SettingsRowIcon.Delay,
+                title = "Alert Delay",
+                subtitle = "Set countdown timer",
+                showChevron = true,
+                danger = false,
+                onClick = onAlertDelayClick
             )
         }
     }
@@ -786,6 +933,17 @@ private fun SectionIcon(type: SettingsSectionIcon, modifier: Modifier = Modifier
                     style = stroke
                 )
             }
+            SettingsSectionIcon.Smartwatch -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(size.width * 0.32f, size.height * 0.28f),
+                    size = Size(size.width * 0.36f, size.height * 0.44f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                    style = stroke
+                )
+                drawLine(tint, Offset(size.width * 0.40f, size.height * 0.18f), Offset(size.width * 0.60f, size.height * 0.18f), 1.2.dp.toPx(), StrokeCap.Round)
+                drawLine(tint, Offset(size.width * 0.40f, size.height * 0.82f), Offset(size.width * 0.60f, size.height * 0.82f), 1.2.dp.toPx(), StrokeCap.Round)
+            }
         }
     }
 }
@@ -865,6 +1023,22 @@ private fun RowIcon(type: SettingsRowIcon, modifier: Modifier = Modifier, tint: 
                 drawLine(tint, Offset(size.width * 0.48f, size.height * 0.34f), Offset(size.width * 0.62f, size.height * 0.50f), 1.2.dp.toPx(), StrokeCap.Round)
                 drawLine(tint, Offset(size.width * 0.48f, size.height * 0.66f), Offset(size.width * 0.62f, size.height * 0.50f), 1.2.dp.toPx(), StrokeCap.Round)
                 drawLine(tint, Offset(size.width * 0.22f, size.height * 0.24f), Offset(size.width * 0.22f, size.height * 0.76f), 1.2.dp.toPx(), StrokeCap.Round)
+            }
+            SettingsRowIcon.Smartwatch -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(size.width * 0.35f, size.height * 0.25f),
+                    size = Size(size.width * 0.30f, size.height * 0.50f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+                    style = stroke
+                )
+                drawLine(tint, Offset(size.width * 0.40f, size.height * 0.15f), Offset(size.width * 0.60f, size.height * 0.15f), 1.2.dp.toPx(), StrokeCap.Round)
+                drawLine(tint, Offset(size.width * 0.40f, size.height * 0.85f), Offset(size.width * 0.60f, size.height * 0.85f), 1.2.dp.toPx(), StrokeCap.Round)
+            }
+            SettingsRowIcon.Delay -> {
+                drawCircle(tint, radius = size.minDimension * 0.40f, center = Offset(size.width / 2f, size.height / 2f), style = stroke)
+                drawLine(tint, Offset(size.width / 2f, size.height / 2f), Offset(size.width / 2f, size.height * 0.25f), 1.2.dp.toPx(), StrokeCap.Round)
+                drawLine(tint, Offset(size.width / 2f, size.height / 2f), Offset(size.width * 0.70f, size.height / 2f), 1.2.dp.toPx(), StrokeCap.Round)
             }
         }
     }
@@ -992,7 +1166,8 @@ private enum class BottomNavType {
 private enum class SettingsSectionIcon {
     Detection,
     Vault,
-    Account
+    Account,
+    Smartwatch
 }
 
 private enum class SettingsRowIcon {
@@ -1000,7 +1175,9 @@ private enum class SettingsRowIcon {
     Biometric,
     Email,
     Contacts,
-    SignOut
+    SignOut,
+    Smartwatch,
+    Delay
 }
 
 private val SafetySettingsBackground = Color(0xFFF9FAFC)
@@ -1055,6 +1232,76 @@ private val SettingsCapsStyle = TextStyle(
     lineHeight = 9.sp,
     fontWeight = FontWeight.Medium
 )
+
+@Composable
+private fun DeveloperSettingsCard(
+    apiBaseUrl: String,
+    onUrlChange: (String) -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White,
+        shadowElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "API Gateway Configuration",
+                    style = SettingsBodyStyle.copy(
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = SettingsNavy
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                StatusPill(
+                    text = "ACTIVE",
+                    color = SettingsGreenSoft,
+                    textColor = SettingsGreenText
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Specify custom active REST server address (Ngrok IP / dynamic domain).",
+                style = SettingsBodyStyle.copy(
+                    fontSize = 7.sp,
+                    lineHeight = 10.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = SettingsBody
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            androidx.compose.material3.OutlinedTextField(
+                value = apiBaseUrl,
+                onValueChange = onUrlChange,
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = SettingsBodyStyle.copy(fontSize = 10.sp, color = SettingsText),
+                placeholder = {
+                    Text(
+                        text = "https://your-domain.ngrok-free.dev/",
+                        style = SettingsBodyStyle.copy(fontSize = 10.sp, color = SettingsBody)
+                    )
+                },
+                singleLine = true,
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = SettingsNavy,
+                    unfocusedBorderColor = SettingsScaleTrack,
+                    cursorColor = SettingsNavy
+                ),
+                shape = RoundedCornerShape(10.dp)
+            )
+        }
+    }
+}
 
 @Preview(name = "Safety Settings", showBackground = true, backgroundColor = 0xFFF9FAFC)
 @Composable

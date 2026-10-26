@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -43,6 +44,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amanai.app.theme.AmanAiTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.amanai.data.GlobalAlertState
+import com.amanai.data.AlertStatus
+import com.amanai.data.ContactInfo
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import androidx.activity.compose.BackHandler
 
 @Composable
 fun AlertSentStatusScreen(
@@ -53,6 +62,23 @@ fun AlertSentStatusScreen(
     onSafetyClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {}
 ) {
+    BackHandler {
+        GlobalAlertState.reset()
+        onSafetyClick()
+    }
+
+    val status by GlobalAlertState.status.collectAsStateWithLifecycle()
+    val lastSentTime by GlobalAlertState.lastSentTime.collectAsStateWithLifecycle()
+    val sentContacts by GlobalAlertState.sentContacts.collectAsStateWithLifecycle()
+    val firebaseTrackingId by GlobalAlertState.firebaseTrackingId.collectAsStateWithLifecycle()
+    val whatsappMessage by GlobalAlertState.whatsappMessage.collectAsStateWithLifecycle()
+    val errorMessage by GlobalAlertState.errorMessage.collectAsStateWithLifecycle()
+    val deliveryReport by GlobalAlertState.deliveryReport.collectAsStateWithLifecycle()
+    val isSavedInDb by GlobalAlertState.isSavedInDb.collectAsStateWithLifecycle()
+    val isOfflinePending by GlobalAlertState.isOfflinePending.collectAsStateWithLifecycle()
+    val lastLocation by GlobalAlertState.lastLocation.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -83,42 +109,214 @@ fun AlertSentStatusScreen(
             Spacer(modifier = Modifier.height(6.dp))
             SentHero()
             Spacer(modifier = Modifier.height(16.dp))
+            
+            val statusText = when (status) {
+                AlertStatus.SENDING -> "Envoi de l'alerte en cours..."
+                AlertStatus.SENT -> "Alerte transmise avec succès"
+                AlertStatus.FAILED -> "Échec d'envoi de l'alerte"
+                else -> "Alerte de sécurité AMAN-AI"
+            }
+
             Text(
-                text = "Alert Sent to 3 Contacts",
+                text = statusText,
                 style = AlertSentTitleStyle,
                 color = AlertSentNavy,
                 textAlign = TextAlign.Center
             )
+
             Spacer(modifier = Modifier.height(8.dp))
-            TimestampRow()
+            
+            val timestamp = lastSentTime?.let {
+                SimpleDateFormat("HH:mm - MMMM dd, yyyy", Locale.getDefault()).format(Date(it))
+            } ?: "N/A"
+
+            TimestampRow(timestamp)
             Spacer(modifier = Modifier.height(10.dp))
-            AssistancePill()
+            
+            val assistanceText = when (status) {
+                AlertStatus.SENDING -> "INITIALISATION DU PROTOCOLE"
+                AlertStatus.SENT -> "EN ATTENTE D'ASSISTANCE"
+                AlertStatus.FAILED -> "LIAISON LOCALE ACTIVE"
+                else -> "PRÊT"
+            }
+            AssistancePill(assistanceText)
+            
             Spacer(modifier = Modifier.height(14.dp))
-            LocationPreviewCard()
+            LocationPreviewCard(lastLocation)
             Spacer(modifier = Modifier.height(12.dp))
-            ContactCard(
-                accent = AlertSentContactLight,
-                title = "Sarah J. (Wife)",
-                subtitle = "Alert viewed via SMS & App",
-                dark = false,
-                trailing = ContactTrailing.Check
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            ContactCard(
-                accent = AlertSentNavy,
-                title = "Michael R. (Brother)",
-                subtitle = "SMS delivered to trusted contact",
-                dark = true,
-                trailing = ContactTrailing.Viewing
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            EmergencyServicesCard()
-            Spacer(modifier = Modifier.height(16.dp))
-            CallPrimaryButton()
+
+            // 💾 Database Registration Status Card
+            androidx.compose.material3.Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = when {
+                        isOfflinePending -> Color(0xFFFFF3E0)
+                        isSavedInDb == true -> Color(0xFFE8F5E9)
+                        isSavedInDb == false -> Color(0xFFFDE8E8)
+                        else -> Color(0xFFECEFF1)
+                    }
+                ),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .background(
+                                when {
+                                    isOfflinePending -> Color(0xFFFFA726)
+                                    isSavedInDb == true -> Color(0xFF4CAF50)
+                                    isSavedInDb == false -> Color(0xFFE53935)
+                                    else -> Color(0xFF78909C)
+                                },
+                                CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = when {
+                                isOfflinePending -> "⏳"
+                                isSavedInDb == true -> "💾"
+                                isSavedInDb == false -> "❌"
+                                else -> "⏳"
+                            },
+                            fontSize = 14.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = when {
+                                isOfflinePending -> "ALERTE SAUVEGARDÉE EN MODE HORS-LIGNE"
+                                isSavedInDb == true -> "ALERTE SAUVEGARDÉE DANS LA BASE"
+                                isSavedInDb == false -> "L'ALERTE N'A PAS PU ÊTRE ENREGISTRÉE"
+                                else -> "ENREGISTREMENT EN COURS..."
+                            },
+                            fontWeight = FontWeight.Bold,
+                            color = when {
+                                isOfflinePending -> Color(0xFFE65100)
+                                isSavedInDb == true -> Color(0xFF1B5E20)
+                                isSavedInDb == false -> Color(0xFFB71C1C)
+                                else -> Color(0xFF37474F)
+                            },
+                            fontSize = 10.sp
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = when {
+                                isOfflinePending -> "L'application est hors-ligne. L'alerte est mise en attente et sera synchronisée dès le rétablissement de la connexion. Les contacts restent notifiés par SMS."
+                                isSavedInDb == true -> "Enregistré avec succès (PostgreSQL). Coordonnées GPS et scores sécurisés."
+                                isSavedInDb == false -> "Impossible de joindre le serveur. Votre localisation reste envoyée par SMS local."
+                                else -> "Vérification et transmission au serveur AMAN-AI en cours..."
+                            },
+                            color = when {
+                                isOfflinePending -> Color(0xFFE65100)
+                                isSavedInDb == true -> Color(0xFF2E7D32)
+                                isSavedInDb == false -> Color(0xFFC62828)
+                                else -> Color(0xFF546E7A)
+                            },
+                            fontSize = 8.sp,
+                            lineHeight = 10.sp
+                        )
+                    }
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 📢 Title: Destinataires et Réception
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Rapport de Réception",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = AlertSentNavy
+                )
+                Box(
+                    modifier = Modifier
+                        .background(AlertSentNavy.copy(alpha = 0.1f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "TEMPS RÉEL ⚡",
+                        color = AlertSentNavy,
+                        fontSize = 6.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(8.dp))
+
+            if (deliveryReport.isNotEmpty()) {
+                deliveryReport.forEachIndexed { idx, report ->
+                    DeliveryStatusCard(
+                        name = report.name,
+                        phone = report.phone,
+                        status = report.status,
+                        message = report.message,
+                        index = idx
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+            } else {
+                // Fallback / Loading while waiting for server response
+                sentContacts.forEach { contact: ContactInfo ->
+                    DeliveryStatusCard(
+                        name = contact.name,
+                        phone = contact.phone,
+                        status = "SENDING",
+                        message = "Enregistrement en base et transmission push en cours...",
+                        index = sentContacts.indexOf(contact)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+                
+                if (sentContacts.isEmpty()) {
+                    Text(
+                        text = "Aucun contact de secours configuré.",
+                        style = AlertSentBodyStyle,
+                        color = AlertSentMuted
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+            }
+
+            whatsappMessage?.let { message ->
+                WhatsAppReportCard(message) {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                        data = android.net.Uri.parse("https://api.whatsapp.com/send?text=${android.net.Uri.encode(message)}")
+                    }
+                    context.startActivity(intent)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            CallPrimaryButton {
+                val primaryPhone = sentContacts.firstOrNull()?.phone
+                if (!primaryPhone.isNullOrBlank()) {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_DIAL).apply {
+                        data = android.net.Uri.parse("tel:$primaryPhone")
+                    }
+                    context.startActivity(intent)
+                } else {
+                    android.widget.Toast.makeText(context, "No primary contact available", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = "I'm Safe Now (End Alert)",
-                modifier = Modifier.clickable(onClick = onEndAlert),
+                modifier = Modifier.clickable {
+                    GlobalAlertState.reset()
+                    onEndAlert()
+                },
                 style = AlertSentBodyStyle.copy(
                     fontSize = 10.sp,
                     lineHeight = 12.sp,
@@ -132,10 +330,22 @@ fun AlertSentStatusScreen(
 
         AlertSentBottomNav(
             modifier = Modifier.align(Alignment.BottomCenter),
-            onWeatherClick = onWeatherClick,
-            onForecastClick = onForecastClick,
-            onSafetyClick = onSafetyClick,
-            onSettingsClick = onSettingsClick
+            onWeatherClick = {
+                GlobalAlertState.reset()
+                onWeatherClick()
+            },
+            onForecastClick = {
+                GlobalAlertState.reset()
+                onForecastClick()
+            },
+            onSafetyClick = {
+                GlobalAlertState.reset()
+                onSafetyClick()
+            },
+            onSettingsClick = {
+                GlobalAlertState.reset()
+                onSettingsClick()
+            }
         )
     }
 }
@@ -208,7 +418,7 @@ private fun SentHero() {
 }
 
 @Composable
-private fun TimestampRow() {
+private fun TimestampRow(timestamp: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -218,7 +428,7 @@ private fun TimestampRow() {
         )
         Spacer(modifier = Modifier.width(4.dp))
         Text(
-            text = "14:32 - October 24, 2023",
+            text = timestamp,
             style = AlertSentBodyStyle.copy(
                 fontSize = 7.sp,
                 lineHeight = 9.sp,
@@ -230,7 +440,7 @@ private fun TimestampRow() {
 }
 
 @Composable
-private fun AssistancePill() {
+private fun AssistancePill(text: String) {
     Row(
         modifier = Modifier
             .height(22.dp)
@@ -245,7 +455,7 @@ private fun AssistancePill() {
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = "WAITING FOR ASSISTANCE",
+            text = text,
             style = AlertSentCapsStyle.copy(
                 fontSize = 7.sp,
                 lineHeight = 9.sp,
@@ -258,7 +468,7 @@ private fun AssistancePill() {
 }
 
 @Composable
-private fun LocationPreviewCard() {
+private fun LocationPreviewCard(location: com.amanai.network.Location? = null) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -302,8 +512,11 @@ private fun LocationPreviewCard() {
                     )
                 }
                 Spacer(modifier = Modifier.width(5.dp))
+                val locationText = location?.let { 
+                    "Shared: ${it.lat.toString().take(8)}, ${it.lon.toString().take(8)}" 
+                } ?: "Your location shared"
                 Text(
-                    text = "Your location shared",
+                    text = locationText,
                     style = AlertSentBodyStyle.copy(
                         fontSize = 6.sp,
                         lineHeight = 8.sp,
@@ -526,11 +739,12 @@ private fun EmergencyServicesCard() {
 }
 
 @Composable
-private fun CallPrimaryButton() {
+private fun CallPrimaryButton(onClick: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(40.dp),
+            .height(40.dp)
+            .clickable { onClick() },
         shape = RoundedCornerShape(20.dp),
         color = AlertSentNavy,
         shadowElevation = 0.dp
@@ -1045,5 +1259,230 @@ private val AlertSentCapsStyle = TextStyle(
 private fun AlertSentStatusScreenPreview() {
     AmanAiTheme {
         AlertSentStatusScreen()
+    }
+}
+
+@Composable
+private fun FirebaseTrackingCard(trackingId: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFFE8F0FE),
+        shadowElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .background(Color(0xFFFFCA28), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("F", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    "Cloud Distribution ID",
+                    style = AlertSentBodyStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                    color = AlertSentNavy
+                )
+                Text(
+                    trackingId,
+                    style = AlertSentBodyStyle.copy(fontSize = 7.sp),
+                    color = AlertSentMuted
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier
+                    .background(Color(0xFF34A853).copy(alpha = 0.1f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Text("VERIFIED", color = Color(0xFF34A853), fontSize = 6.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WhatsAppReportCard(message: String, onShare: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFFE8F5E9),
+        shadowElevation = 0.dp
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .background(Color(0xFF25D366), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("W", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    "Safety Status Rapport",
+                    style = AlertSentBodyStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                    color = AlertSentNavy
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                message,
+                style = AlertSentBodyStyle.copy(fontSize = 8.sp, lineHeight = 10.sp),
+                color = AlertSentText,
+                modifier = Modifier
+                    .background(Color.White.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                    .padding(8.dp)
+                    .fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(32.dp)
+                    .clickable(onClick = onShare),
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFF25D366)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Send Report to WhatsApp",
+                        style = AlertSentBodyStyle.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                        color = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeliveryStatusCard(
+    name: String,
+    phone: String,
+    status: String,
+    message: String,
+    index: Int
+) {
+    val isDark = index % 2 != 0
+    val cardBg = when (status) {
+        "DELIVERED" -> if (isDark) Color(0xFFE8F5E9) else Color(0xFFC8E6C9)
+        "NOT_REGISTERED" -> if (isDark) Color(0xFFECEFF1) else Color(0xFFCFD8DC)
+        "NO_TOKEN" -> if (isDark) Color(0xFFFFF3E0) else Color(0xFFFFE0B2)
+        "ERROR" -> if (isDark) Color(0xFFFFEBEE) else Color(0xFFFFCDD2)
+        else -> if (isDark) Color(0xFFF5F5F5) else Color(0xFFEEEEEE)
+    }
+
+    val iconColor = when (status) {
+        "DELIVERED" -> Color(0xFF2E7D32)
+        "NOT_REGISTERED" -> Color(0xFF37474F)
+        "NO_TOKEN" -> Color(0xFFEF6C00)
+        "ERROR" -> Color(0xFFC62828)
+        else -> AlertSentMuted
+    }
+
+    val titleColor = AlertSentNavy
+    val subtitleColor = AlertSentText
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = cardBg,
+        shadowElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(Color.White.copy(alpha = 0.6f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = when (status) {
+                        "DELIVERED" -> "⚡"
+                        "NOT_REGISTERED" -> "✉️"
+                        "NO_TOKEN" -> "⚠️"
+                        "ERROR" -> "❌"
+                        else -> "⏳"
+                    },
+                    fontSize = 16.sp
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = name,
+                        style = AlertSentBodyStyle.copy(
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = titleColor
+                    )
+                    
+                    Box(
+                        modifier = Modifier
+                            .background(Color.White.copy(alpha = 0.8f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = when (status) {
+                                "DELIVERED" -> "REÇU"
+                                "NOT_REGISTERED" -> "SMS INVITATION"
+                                "NO_TOKEN" -> "HORS LIGNE"
+                                "ERROR" -> "ÉCHEC"
+                                else -> "EN COURS..."
+                            },
+                            color = iconColor,
+                            fontSize = 7.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = message,
+                    style = AlertSentBodyStyle.copy(
+                        fontSize = 8.sp,
+                        lineHeight = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = subtitleColor
+                )
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = "Tél : $phone",
+                    style = AlertSentBodyStyle.copy(
+                        fontSize = 7.sp,
+                        lineHeight = 9.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    color = AlertSentMuted
+                )
+            }
+        }
     }
 }

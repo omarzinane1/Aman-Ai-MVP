@@ -1,0 +1,268 @@
+\documentclass[preprint,12pt]{elsarticle}
+
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{url}
+
+\journal{SoftwareX}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{AMAN-AI: An Android-based multimodal emergency-alert prototype with on-device audio and motion inference}
+
+% Confirm the spelling of Ahmed's surname before submission: the report metadata
+% uses MOHTI, while the report cover uses MOHATI.
+\author[uca]{Omar Zinane}
+\author[uca]{Abdelkabir Moussaif}
+\author[uca]{Ahmed Mohti}
+\author[uca]{Douae Arjaz Draoui}
+
+\affiliation[uca]{organization={Faculty of Sciences and Techniques, Cadi Ayyad University},
+            city={Marrakech},
+            country={Morocco}}
+
+\begin{abstract}
+AMAN-AI is a software prototype for initiating emergency notifications from an Android
+application using audio and motion signals. Its design combines two on-device TensorFlow Lite
+models with a user-configurable risk threshold, a cancellable alert countdown, and a delivery
+workflow that uses a REST backend and Firebase Cloud Messaging when internet access is available.
+The Android client also includes an SMS fallback and local queuing for alerts that cannot be
+uploaded immediately. A Node.js/Express service with PostgreSQL records events and reports
+per-contact push-delivery outcomes; Firebase Cloud Functions are included as an additional
+server-side path. The repository contains Android model assets, model-training notebooks, a
+backend, and unit-test sources. Wearable and environmental IoT integrations are represented in
+the project design and software simulations; validation with physical peripheral devices is not
+reported. This article describes the software architecture, implementation, and reproduction
+requirements. The available project documentation does not provide a dataset specification,
+quantitative model evaluation, or controlled measurements of latency, energy use, or alert
+delivery. AMAN-AI should therefore be regarded as a prototype and not as a validated safety
+product.
+\end{abstract}
+
+\begin{highlights}
+\item Android prototype combining on-device audio and motion inference.
+\item Multi-channel alert workflow with REST, Firebase Cloud Messaging, and SMS fallback.
+\item Includes model-training notebooks, TFLite assets, a backend, and Android test sources.
+\item Physical-device and quantitative safety validation remain future work.
+\end{highlights}
+
+\begin{keyword}
+Android \sep on-device machine learning \sep TensorFlow Lite \sep emergency notification
+\sep multimodal sensing \sep software prototype
+\end{keyword}
+
+\end{frontmatter}
+
+\section{Motivation and significance}
+\label{sec:motivation}
+
+In an emergency, a person may be unable to unlock a phone, navigate an application, and request
+help manually. AMAN-AI explores a software workflow in which signals available to an Android
+device can contribute to a risk assessment and, after an escalation interval, initiate a
+notification to configured contacts. Its focus is the integration of local inference with
+communication and recovery paths, rather than a claim that machine learning can reliably
+determine whether a person is in danger.
+
+The prototype combines two signal modalities: short audio segments and inertial measurements.
+Local inference is intended to reduce dependence on continuous network access and to avoid
+uploading raw sensor streams as part of the documented alert payload. An alert can include a
+risk level, location, and modality scores. When connectivity is available, the Android client
+uses a REST service that persists the event and sends push notifications. When the service is
+unavailable, the client is designed to send an SMS and retain the event for later synchronization.
+These design choices address software integration and resilience; they do not establish the
+system's detection accuracy, end-to-end availability, or suitability for a safety-critical use.
+
+\section{Software description}
+\label{sec:software}
+
+\subsection{Software architecture}
+\label{sec:architecture}
+
+AMAN-AI is organized as an Android client, a Node.js/Express API, a PostgreSQL database, and
+Firebase services. The Android application is implemented in Kotlin with Jetpack Compose. It
+contains application screens, sensor and service components, local data handling, network
+access, and TensorFlow Lite model assets. The backend exposes registration, user lookup, alert,
+and administrative routes. Firebase Cloud Messaging is used for push delivery to registered
+contacts; a Firebase Cloud Function is also described as an alternate alert endpoint.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{sequence_diagram.png}
+  \caption{Project sequence diagram for detection, escalation, and alert routing. The diagram
+  represents the intended software workflow; it is not a measured service-level result.}
+  \label{fig:sequence}
+\end{figure}
+
+The principal workflow is as follows. The client evaluates model outputs and applies the
+configured risk rule. A countdown gives the user an opportunity to cancel an impending alert.
+If it is not cancelled, the client attempts online delivery and records the delivery outcome.
+When online delivery is unavailable, the client can use SMS and queue an event for a later retry.
+The project report specifies exponential backoff for retry attempts. The exact delivery
+semantics, including duplicate suppression across independent channels, require further
+verification before deployment.
+
+\subsection{Signal processing and inference}
+\label{sec:inference}
+
+The project report describes an audio pipeline that samples mono 16-bit PCM at 16 kHz, processes
+one-second windows, and computes a log-Mel representation using 64 filters. Its documented
+input tensor has dimensions $1\times64\times96\times1$. The audio classifier is described as a
+compact convolutional network in the MobileNetV3 family \citep{howard2019} with four output
+classes: distress cries, fight-related sounds, glass breaking, and normal ambience or speech.
+An audio TFLite asset is present in the Android application.
+
+The motion pipeline described in the report uses three-axis linear acceleration and three-axis
+angular velocity, sampled at 50 Hz over a three-second window. The resulting input has
+dimensions $1\times150\times6$ and is normalized using stored mean and standard-deviation
+values. A bidirectional LSTM classifier \citep{hochreiter1997} produces three classes: violent
+movement, fall, and normal activity. A motion TFLite asset is also present in the Android
+application.
+
+The report specifies a weighted fusion rule,
+\begin{equation}
+  S = 0.65 P_{\mathrm{audio}} + 0.35 P_{\mathrm{motion}},
+\end{equation}
+with an example escalation threshold of 0.61 that can be adjusted in the application. The
+available documentation does not fully define how class probabilities are reduced to the two
+threat probabilities in this expression, nor does it provide calibration results. Consequently,
+these values are implementation parameters reported for the prototype, not validated operating
+points.
+
+The training directory contains audio and motion notebooks, example data folders, and exported
+model files. Dataset sources, participant or recording counts, train/validation/test partitions,
+and per-class metrics are not specified in the material reviewed for this manuscript. Those
+details are necessary for independent assessment of the learned models and should be added
+before making claims about detection performance.
+
+\subsection{Alert service and data handling}
+\label{sec:alerts}
+
+The Android client sends an alert containing a device identifier, risk level, optional location,
+modality scores, and contact information. The Express service stores alert records in PostgreSQL
+and attempts a high-priority Firebase push to contacts with registered tokens. Its response can
+report a delivery status for each contact. The database schema described in the project includes
+user and alert tables, with JSONB used for score metadata.
+
+The report also describes local persistence for pending alerts, manual SOS initiation, an alert
+history, and a decoy weather interface with PIN-gated access to the security controls. Wear OS
+and environmental IoT screens and simulation functions are present in the design documentation.
+The report explicitly states that physical smartwatch, belt, and ESP32 hardware was not
+available for validation; their behavior must therefore not be interpreted as demonstrated
+hardware interoperability.
+
+\subsection{Software metadata}
+\label{sec:metadata}
+
+\begin{table}[htbp]
+\centering
+\caption{Software metadata for AMAN-AI. Items marked ``To be supplied'' are submission
+requirements not established by the project files.}
+\label{tab:metadata}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.31\linewidth}X}
+\toprule
+\textbf{Item} & \textbf{Description} \\
+\midrule
+Current code version & 1.0 in the Android Gradle configuration; backend package version 1.0.0. \\
+Permanent link to code/repository & To be supplied (public repository or archived release DOI). \\
+Legal code license & To be supplied; no software license was identified in the project files. \\
+Version control system & To be confirmed for the release submitted with the article. \\
+Languages & Kotlin, JavaScript, Python, and SQL; supporting configuration and web assets are also included. \\
+Operating environment & Android API 26 or later (compile/target SDK 34 in the project configuration); backend deployment uses Node.js and PostgreSQL. \\
+Main dependencies & TensorFlow Lite, Jetpack Compose, Retrofit, Android WorkManager, Firebase services, Express, and the PostgreSQL Node.js client. \\
+Developer documentation & Project setup notes are provided in the repository README; a stable public manual link is to be supplied. \\
+Support contact & Corresponding-author email to be supplied. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Illustrative use and reproducibility}
+\label{sec:use}
+
+The intended software workflow can be exercised without physical peripheral devices using the
+application's manual alert controls and its documented sensor-simulation facilities. A basic
+reproduction setup requires Android Studio and the Android SDK, a JDK compatible with the
+project's Java 17 configuration, and (for the networked service) Docker, PostgreSQL, Node.js,
+and Firebase project credentials. Firebase configuration files and service-account credentials
+are environment-specific and must not be published with the source code.
+
+At a high level, a developer can build the Android project, start the backend and database using
+the supplied Docker Compose configuration, configure the API base URL and Firebase credentials,
+then trigger a manual or simulated alert. The expected software-level observations are an alert
+record in PostgreSQL and a delivery status returned by the service. A real SMS or push delivery
+depends on device permissions, carrier/network availability, valid Firebase configuration, and
+registered recipients. Such a walkthrough verifies integration behavior only; it is not a
+substitute for a controlled test protocol or an evaluation with participants and physical
+sensors.
+
+The repository includes source files named \texttt{PreferenceManagerTest} and
+\texttt{AlertViewModelTest}. Their presence documents intended unit-test coverage for local
+storage and alert-state behavior. No test-run report or continuous-integration result is included
+in the project material reviewed here, so this article does not claim a passing test suite.
+
+\section{Impact and limitations}
+\label{sec:impact}
+
+AMAN-AI provides an integrated starting point for studying how on-device classifiers, mobile
+user interfaces, a server-side event log, and multiple notification channels can be assembled
+into a single Android prototype. The training notebooks and exported model assets make the
+machine-learning components inspectable alongside the mobile and backend code. This may be
+useful for software engineering education and for further research into resilient mobile alert
+workflows.
+
+The current evidence has important limits. No dataset provenance or quantitative classification
+results are reported; the audio and motion models therefore cannot be assessed for generalization,
+false alarms, or missed events. The report's figures for inference time, battery use, energy
+reduction, and notification latency are not accompanied by measurement procedures or raw data
+and are intentionally omitted as results here. Physical wearable and environmental devices were
+not validated, and the project does not establish end-to-end reliability under realistic network
+or operating-system conditions.
+
+The application handles sensitive location and emergency-contact information. Before any
+real-world use, the project requires a documented threat model, explicit informed consent,
+least-privilege data collection, secure transport and credential management, retention/deletion
+rules, and an assessment of the risks of false positives and false negatives. The decoy
+interface and PIN mechanism should not be treated as a guarantee of concealment or user safety.
+The software is a research and educational prototype, not a medical device, emergency service,
+or replacement for established means of contacting local emergency responders.
+
+\section{Conclusions}
+\label{sec:conclusion}
+
+This article presents AMAN-AI, an Android-centered prototype that links local audio and motion
+inference to a cancellable alert workflow, a REST API and PostgreSQL database, Firebase push
+delivery, SMS fallback, and deferred synchronization. The repository also includes model-training
+notebooks, TFLite assets, and unit-test sources. The principal contribution is the integrated
+software architecture and its reproducible development starting point. Quantitative model
+evaluation, controlled system benchmarks, validation with physical peripherals, and a public
+versioned release with an explicit license remain necessary before the system can be assessed
+as a dependable safety application.
+
+\section*{CRediT author statement}
+Omar Zinane: software, investigation, writing -- original draft. Abdelkabir Moussaif: backend
+software, writing -- review and editing. Ahmed Mohti: machine-learning software, writing --
+review and editing. Douae Arjaz Draoui: machine-learning software, writing -- review and
+editing. These contributions are provisional and should be confirmed by all authors.
+
+\section*{Declaration of competing interest}
+The authors should declare any financial or personal relationships that could influence the
+work. To be confirmed by all authors before submission.
+
+\begin{thebibliography}{00}
+
+\bibitem[Hochreiter and Schmidhuber(1997)]{hochreiter1997}
+S. Hochreiter, J. Schmidhuber, Long short-term memory, Neural Computation 9 (8) (1997)
+1735--1780. \url{https://doi.org/10.1162/neco.1997.9.8.1735}.
+
+\bibitem[Howard et al.(2019)]{howard2019}
+A. Howard, M. Sandler, G. Chu, L.-C. Chen, B. Chen, M. Tan, W. Wang, Y. Zhu, R. Pang,
+V. Vasudevan, Q. V. Le, H. Adam, Searching for MobileNetV3, in: Proceedings of the IEEE/CVF
+International Conference on Computer Vision, 2019, pp. 1314--1324.
+\url{https://doi.org/10.1109/ICCV.2019.00140}.
+
+\end{thebibliography}
+
+\end{document}

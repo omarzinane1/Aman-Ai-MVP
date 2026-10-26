@@ -19,4 +19,11 @@ object Routes {
     const val SAFETY_SETTINGS = "safety_settings"
     const val PANIC_QUICK_ERASE = "panic_quick_erase"
     const val SMARTWATCH_SYNC = "smartwatch_sync"
+    const val AUTH = "auth"
+    const val AI_SENSITIVITY = "ai_sensitivity"
+    const val ACCOUNT_DETAIL = "account_detail"
+    const val MODIFY_ACCOUNT = "modify_account"
+    const val TRUST_ACCOUNT_PAGE = "trust_account_page"
+    const val EMERGENCY_RECEIVED = "emergency_received"
+    const val IOT_SYNC = "iot_sync"
 }

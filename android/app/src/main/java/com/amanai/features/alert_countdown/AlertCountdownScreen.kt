@@ -45,19 +45,26 @@ import androidx.compose.ui.unit.sp
 import com.amanai.app.theme.AmanAiTheme
 import kotlinx.coroutines.delay
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+
 @Composable
 fun AlertCountdownScreen(
     modifier: Modifier = Modifier,
     onCancelRequest: () -> Unit = {},
-    onCountdownFinished: () -> Unit = {}
+    onCountdownFinished: () -> Unit = {},
+    viewModel: AlertViewModel = viewModel(),
+    isPanic: Boolean = false
 ) {
-    var secondsRemaining by remember { mutableIntStateOf(24) }
+    val secondsRemaining by viewModel.secondsRemaining.collectAsStateWithLifecycle()
+    val isAlertSent by viewModel.isAlertSent.collectAsStateWithLifecycle()
 
-    LaunchedEffect(secondsRemaining) {
-        if (secondsRemaining > 0) {
-            delay(1000)
-            secondsRemaining -= 1
-        } else {
+    LaunchedEffect(isPanic) {
+        viewModel.startCountdown(isPanic = isPanic)
+    }
+
+    LaunchedEffect(isAlertSent) {
+        if (isAlertSent) {
             onCountdownFinished()
         }
     }
@@ -104,6 +111,8 @@ fun AlertCountdownScreen(
             Spacer(modifier = Modifier.height(24.dp))
             SendingCard(secondsRemaining = secondsRemaining)
             Spacer(modifier = Modifier.height(32.dp))
+            ConfirmAlertButton(onClick = { viewModel.confirmAlert(isPanic = isPanic) })
+            Spacer(modifier = Modifier.height(12.dp))
             CancelRequestButton(onClick = onCancelRequest)
             Spacer(modifier = Modifier.height(18.dp))
             Text(
@@ -243,6 +252,31 @@ private fun SendingCard(secondsRemaining: Int) {
                     color = CountdownBody
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ConfirmAlertButton(onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = CountdownRed,
+        shadowElevation = 8.dp
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = "Confirm Emergency",
+                style = CountdownBodyStyle.copy(
+                    fontSize = 16.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = Color.White
+            )
         }
     }
 }

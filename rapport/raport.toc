@@ -1,0 +1,59 @@
+\babel@toc {french}{}\relax 
+\contentsline {chapter}{\numberline {1}Introduction Générale et Objectifs}{3}{chapter.1}%
+\contentsline {chapter}{\numberline {2}Modélisation Complète du Système}{4}{chapter.2}%
+\contentsline {section}{\numberline {2.1}Diagramme de Cas d'Utilisation}{4}{section.2.1}%
+\contentsline {section}{\numberline {2.2}Diagramme de Séquence — Détection, Escalade et Routage}{5}{section.2.2}%
+\contentsline {section}{\numberline {2.3}Diagramme de Classes — Architecture Logicielle Android}{5}{section.2.3}%
+\contentsline {section}{\numberline {2.4}Diagramme d'États — Machine à États Finis du Processus d'Urgence}{6}{section.2.4}%
+\contentsline {section}{\numberline {2.5}Diagramme d'Activité — Boucle de Synchronisation Résiliente}{7}{section.2.5}%
+\contentsline {chapter}{\numberline {3}Modèles d'Intelligence Artificielle Embarqués}{8}{chapter.3}%
+\contentsline {section}{\numberline {3.1}Modèle Acoustique — Réseau Convolutif CNN Audio}{8}{section.3.1}%
+\contentsline {subsection}{\numberline {3.1.1}Chaîne de traitement du signal audio}{8}{subsection.3.1.1}%
+\contentsline {subsection}{\numberline {3.1.2}Architecture du CNN Audio (MobileNetV3 allégé)}{8}{subsection.3.1.2}%
+\contentsline {section}{\numberline {3.2}Modèle Cinématique — Réseau Récurrent Bidirectionnel Bi-LSTM}{9}{section.3.2}%
+\contentsline {subsection}{\numberline {3.2.1}Prétraitement du signal inertiel}{9}{subsection.3.2.1}%
+\contentsline {subsection}{\numberline {3.2.2}Architecture du réseau Bi-LSTM}{9}{subsection.3.2.2}%
+\contentsline {section}{\numberline {3.3}Fusion des Scores Multimodaux}{9}{section.3.3}%
+\contentsline {chapter}{\numberline {4}Spécifications du Serveur API REST et Base de Données}{10}{chapter.4}%
+\contentsline {section}{\numberline {4.1}Schéma de la Base de Données PostgreSQL}{10}{section.4.1}%
+\contentsline {section}{\numberline {4.2}Endpoints de l'API REST}{11}{section.4.2}%
+\contentsline {subsection}{\numberline {4.2.1}Enregistrement de l'appareil — \texttt {POST /api/v1/register}}{11}{subsection.4.2.1}%
+\contentsline {subsection}{\numberline {4.2.2}Recherche d'utilisateur — \texttt {GET /api/v1/users/search?phone=+212…}}{11}{subsection.4.2.2}%
+\contentsline {subsection}{\numberline {4.2.3}Transmission de détresse — \texttt {POST /api/v1/alerts}}{11}{subsection.4.2.3}%
+\contentsline {chapter}{\numberline {5}Intégration Firebase — Push FCM et Cloud Functions}{12}{chapter.5}%
+\contentsline {section}{\numberline {5.1}Firebase Cloud Messaging (FCM)}{12}{section.5.1}%
+\contentsline {section}{\numberline {5.2}Cloud Function de Secours — \texttt {sendAlert}}{12}{section.5.2}%
+\contentsline {chapter}{\numberline {6}Transmission et Routage Intelligent Multi-Canal}{13}{chapter.6}%
+\contentsline {section}{\numberline {6.1}Scénario 1 — Réseau Internet Actif (Routage Nominal)}{13}{section.6.1}%
+\contentsline {section}{\numberline {6.2}Scénario 2 — Zone Blanche / Mode Hors-Ligne (Routage Dégradé)}{13}{section.6.2}%
+\contentsline {section}{\numberline {6.3}Scénario 3 — Rétablissement de Connexion et Synchronisation Résiliente}{13}{section.6.3}%
+\contentsline {chapter}{\numberline {7}Interfaces Jetpack Compose de l'Application Mobile}{14}{chapter.7}%
+\contentsline {section}{\numberline {7.1}Écran 1 — Camouflage Factice (Interface Météo)}{14}{section.7.1}%
+\contentsline {section}{\numberline {7.2}Écran 2 — Saisie du Code PIN Secret (\texttt {SecretAccessPinScreen})}{16}{section.7.2}%
+\contentsline {section}{\numberline {7.3}Écran 3 — Tableau de Bord de Sécurité (\texttt {SafetyDashboardScreen})}{17}{section.7.3}%
+\contentsline {section}{\numberline {7.4}Écran 4 — État des Capteurs et Radar Acoustique (\texttt {DetectionStatusScreen})}{18}{section.7.4}%
+\contentsline {section}{\numberline {7.5}Écran 5 — Paramètres de Sensibilité de l'IA (\texttt {AiSensitivityScreen})}{19}{section.7.5}%
+\contentsline {section}{\numberline {7.6}Écran 6 — Compte à Rebours d'Urgence (\texttt {AlertCountdownScreen})}{20}{section.7.6}%
+\contentsline {section}{\numberline {7.7}Écran 7 — Historique des Alertes (\texttt {AlertHistoryScreen})}{21}{section.7.7}%
+\contentsline {section}{\numberline {7.8}Écran 8 — Paramètres Généraux de Sécurité (\texttt {GeneralSettingsScreen})}{22}{section.7.8}%
+\contentsline {section}{\numberline {7.9}Écran 9 — Synchronisation Wearable et Smartwatch (\texttt {SmartwatchSyncScreen})}{23}{section.7.9}%
+\contentsline {section}{\numberline {7.10}Écran 10 — Supervision et Appairage des Dispositifs IoT (\texttt {IotSyncScreen})}{24}{section.7.10}%
+\contentsline {chapter}{\numberline {8}Optimisations Système et Autonomie Énergétique}{25}{chapter.8}%
+\contentsline {section}{\numberline {8.1}Autonomie Énergétique — Optimisation CPU}{25}{section.8.1}%
+\contentsline {section}{\numberline {8.2}Optimisation de l'Inférence — Accélération Matérielle TFLite}{25}{section.8.2}%
+\contentsline {section}{\numberline {8.3}Gestion du Réseau et de la File d'Attente}{25}{section.8.3}%
+\contentsline {chapter}{\numberline {9}Plan de Tests Unitaires et Validation}{26}{chapter.9}%
+\contentsline {section}{\numberline {9.1}\texttt {PreferenceManagerTest} — Persistance Cryptée Locale}{26}{section.9.1}%
+\contentsline {section}{\numberline {9.2}\texttt {AlertViewModelTest} — Machine d'États d'Urgence}{26}{section.9.2}%
+\contentsline {chapter}{\numberline {10}Console d'Administration Web}{27}{chapter.10}%
+\contentsline {section}{\numberline {10.1}Fonctionnalités de Visualisation (Material Design 3 — Dark Theme)}{27}{section.10.1}%
+\contentsline {section}{\numberline {10.2}Architecture Technique — Parallélisation des Requêtes}{27}{section.10.2}%
+\contentsline {section}{\numberline {10.3}Sécurisation des Endpoints — Middleware \texttt {adminAuth}}{27}{section.10.3}%
+\contentsline {section}{\numberline {10.4}Zone de Danger — Purge Sécurisée de la Base}{28}{section.10.4}%
+\contentsline {chapter}{\numberline {11}Système de Simulation Multi-Dispositifs et Concurrence}{29}{chapter.11}%
+\contentsline {section}{\numberline {11.1}Moteur de Simulation Physiologique Smartwatch}{29}{section.11.1}%
+\contentsline {section}{\numberline {11.2}Moteur de Simulation IoT (Ceinture Intelligente \& ESP32)}{29}{section.11.2}%
+\contentsline {section}{\numberline {11.3}Sécurisation de la Concurrence et de l'Isolation}{29}{section.11.3}%
+\contentsline {section}{\numberline {11.4}Protocole de Raccordement Sécurisé anti-Usurpation}{30}{section.11.4}%
+\contentsline {chapter}{\numberline {12}Conclusion Générale et Perspectives}{31}{chapter.12}%
+\contentsfinish 

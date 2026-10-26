@@ -44,6 +44,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amanai.app.theme.AmanAiTheme
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 
 @Composable
 fun SafetyDashboardScreen(
@@ -54,9 +58,22 @@ fun SafetyDashboardScreen(
     onWeatherClick: () -> Unit = {},
     onForecastClick: () -> Unit = {},
     onSafetyClick: () -> Unit = {},
-    onSettingsClick: () -> Unit = {}
+    onSettingsClick: () -> Unit = {},
+    onDetectionStatusClick: () -> Unit = {},
+    onPanicTriggerClick: () -> Unit = {}
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val viewModel: SafetyDashboardViewModel = viewModel(
+        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                return SafetyDashboardViewModel(com.amanai.data.local.PreferenceManager(context)) as T
+            }
+        }
+    )
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
     Box(
+
         modifier = modifier
             .fillMaxSize()
             .background(
@@ -84,10 +101,20 @@ fun SafetyDashboardScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(modifier = Modifier.height(12.dp))
-            SafetyStatusHero()
+            SafetyStatusHero(
+                onClick = onDetectionStatusClick,
+                status = uiState.integrityStatus,
+                isMonitoringActive = uiState.isMonitoringActive
+            )
+
             Spacer(modifier = Modifier.height(18.dp))
             Text(
-                text = "System monitoring active. No security threats\ndetected in your current vicinity.",
+                text = if (uiState.isMonitoringActive) {
+                    if (uiState.integrityStatus == "SECURE") "System monitoring active. No security threats\ndetected in your current vicinity."
+                    else "ANOMALY DETECTED. Environment is unstable.\nImmediate caution advised."
+                } else {
+                    "System monitoring is currently paused.\nEnable monitoring for real-time safety."
+                },
                 style = SafetyBodyStyle.copy(
                     fontSize = 9.sp,
                     lineHeight = 14.sp,
@@ -96,6 +123,7 @@ fun SafetyDashboardScreen(
                 color = SafetyBodyText,
                 textAlign = TextAlign.Center
             )
+
             Spacer(modifier = Modifier.height(18.dp))
             PrimaryActionCard(
                 background = SafetyRed,
@@ -108,10 +136,11 @@ fun SafetyDashboardScreen(
             PrimaryActionCard(
                 background = SafetyBlue,
                 title = "History",
-                subtitle = "Recent activity logs",
+                subtitle = uiState.recentLog?.let { "${it.title}: ${it.time}" } ?: "No recent activity logs",
                 icon = SafetyActionIcon.History,
                 onClick = onHistoryClick
             )
+
             Spacer(modifier = Modifier.height(18.dp))
             Text(
                 modifier = Modifier
@@ -136,8 +165,10 @@ fun SafetyDashboardScreen(
             QuickSettingCard(
                 icon = SettingIconType.Bell,
                 title = "Panic Trigger",
-                subtitle = "Double-tap power button",
-                toggleOn = false
+                subtitle = "Power button tap detection",
+                toggleOn = uiState.isPanicTriggerEnabled,
+                onToggle = { viewModel.togglePanicTrigger() },
+                onClick = onPanicTriggerClick
             )
             Spacer(modifier = Modifier.height(10.dp))
             AdvancedSettingsButton(onClick = onAdvancedSettingsClick)
@@ -186,8 +217,24 @@ private fun SafetyDashboardHeader(modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-private fun SafetyStatusHero() {
+ @Composable
+private fun SafetyStatusHero(
+    onClick: () -> Unit = {},
+    status: String = "SECURE",
+    isMonitoringActive: Boolean = false
+) {
+    val statusColor = when {
+        !isMonitoringActive -> Color.Gray
+        status == "SECURE" -> SafetyGreen
+        else -> SafetyRed
+    }
+
+    val statusText = when {
+        !isMonitoringActive -> "Inactive"
+        status == "SECURE" -> "Safe"
+        else -> "Alert"
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -197,46 +244,54 @@ private fun SafetyStatusHero() {
         Box(
             modifier = Modifier
                 .size(142.dp)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            SafetyGlow,
-                            Color.Transparent
-                        )
-                    ),
-                    shape = CircleShape
-                )
-        )
-        Surface(
-            modifier = Modifier.size(102.dp),
-            shape = CircleShape,
-            color = Color.White,
-            border = BorderStroke(2.dp, SafetyGreen),
-            shadowElevation = 0.dp
+                .clickable { onClick() },
+            contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
+            Box(
+                modifier = Modifier
+                    .size(142.dp)
+                    .background(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                statusColor.copy(alpha = 0.2f),
+                                Color.Transparent
+                            )
+                        ),
+                        shape = CircleShape
+                    )
+            )
+            Surface(
+                modifier = Modifier.size(102.dp),
+                shape = CircleShape,
+                color = Color.White,
+                border = BorderStroke(2.dp, statusColor),
+                shadowElevation = 0.dp
             ) {
-                ShieldIcon(
-                    modifier = Modifier.size(26.dp),
-                    tint = SafetyGreenDark
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Safe",
-                    style = SafetyBodyStyle.copy(
-                        fontSize = 16.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = SafetyText
-                )
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    ShieldIcon(
+                        modifier = Modifier.size(26.dp),
+                        tint = if (isMonitoringActive && status != "SECURE") SafetyRed else SafetyGreenDark
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = statusText,
+                        style = SafetyBodyStyle.copy(
+                            fontSize = 16.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = SafetyText
+                    )
+                }
             }
         }
     }
 }
+
 
 @Composable
 private fun PrimaryActionCard(
@@ -302,10 +357,12 @@ private fun QuickSettingCard(
     icon: SettingIconType,
     title: String,
     subtitle: String,
-    toggleOn: Boolean
+    toggleOn: Boolean,
+    onToggle: () -> Unit = {},
+    onClick: () -> Unit = {}
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable { onClick() },
         shape = RoundedCornerShape(18.dp),
         color = Color.White,
         shadowElevation = 1.dp
@@ -352,13 +409,19 @@ private fun QuickSettingCard(
                     color = SafetyBodyText
                 )
             }
-            TogglePill(isOn = toggleOn)
+            TogglePill(
+                isOn = toggleOn,
+                onClick = onToggle
+            )
         }
     }
 }
 
 @Composable
-private fun TogglePill(isOn: Boolean) {
+private fun TogglePill(
+    isOn: Boolean,
+    onClick: () -> Unit = {}
+) {
     val trackColor = if (isOn) SafetyGreen else SafetyToggleOff
     val thumbColor = if (isOn) Color.White else SafetyToggleThumbOff
     Box(
@@ -366,6 +429,7 @@ private fun TogglePill(isOn: Boolean) {
             .width(30.dp)
             .height(16.dp)
             .background(trackColor, RoundedCornerShape(10.dp))
+            .clickable { onClick() }
             .padding(horizontal = 2.dp),
         contentAlignment = if (isOn) Alignment.CenterEnd else Alignment.CenterStart
     ) {

@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,16 +46,45 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amanai.app.theme.AmanAiTheme
 
+import com.amanai.data.local.PreferenceManager
+
 @Composable
 fun SecretAccessPinScreen(
     modifier: Modifier = Modifier,
-    onPinValidated: () -> Unit = {}
+    isChangingPin: Boolean = false,
+    onPinValidated: () -> Unit = {},
+    onCancel: () -> Unit = {},
+    preferenceManager: PreferenceManager? = null
 ) {
-    var pinLength by remember { mutableIntStateOf(0) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var pin by remember { mutableStateOf("") }
+    val isSetup = preferenceManager?.secretPin == null || isChangingPin
+    val targetLength = 4
 
-    LaunchedEffect(pinLength) {
-        if (pinLength >= 4) {
-            onPinValidated()
+    LaunchedEffect(pin) {
+        if (pin.length == targetLength) {
+            if (isSetup) {
+                preferenceManager?.secretPin = pin
+                onPinValidated()
+            } else {
+                if (pin == preferenceManager?.secretPin) {
+                    onPinValidated()
+                } else {
+                    // Reset on wrong PIN
+                    pin = ""
+                }
+            }
+        }
+    }
+
+    // Biometric handling
+    val biometricPrompt = rememberBiometricPrompt(
+        onSuccess = { onPinValidated() }
+    )
+
+    LaunchedEffect(Unit) {
+        if (!isSetup && preferenceManager?.isBiometricEnabled == true) {
+            biometricPrompt.authenticate(context)
         }
     }
 
@@ -85,31 +115,35 @@ fun SecretAccessPinScreen(
             )
             Spacer(modifier = Modifier.height(44.dp))
             Text(
-                text = "VERIFICATION REQUIRED",
+                text = if (isSetup) "SET UP YOUR SECRET PIN" else "VERIFICATION REQUIRED",
                 style = SecretSerif.copy(
                     fontSize = 11.sp,
                     lineHeight = 14.sp,
-                    letterSpacing = 3.4.sp,
+                    letterSpacing = if (isSetup) 1.5.sp else 3.4.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 color = SecretMuted,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(27.dp))
-            PinProgressDots(filled = pinLength.coerceIn(0, 4))
+            PinProgressDots(filled = pin.length, totalDots = targetLength)
             Spacer(modifier = Modifier.height(38.dp))
             PinKeypad(
-                onDigitPress = {
-                    if (pinLength < 4) {
-                        pinLength += 1
+                onDigitPress = { digit ->
+                    if (pin.length < targetLength) {
+                        pin += digit
                     }
                 },
                 onBackspace = {
-                    if (pinLength > 0) {
-                        pinLength -= 1
+                    if (pin.isNotEmpty()) {
+                        pin = pin.dropLast(1)
                     }
                 },
-                onBiometricPress = onPinValidated
+                onBiometricPress = {
+                    if (!isSetup && preferenceManager?.isBiometricEnabled == true) {
+                        biometricPrompt.authenticate(context)
+                    }
+                }
             )
         }
 
@@ -117,7 +151,8 @@ fun SecretAccessPinScreen(
             text = "CANCEL",
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 19.dp),
+                .padding(bottom = 19.dp)
+                .clickable { onCancel() },
             style = SecretSerif.copy(
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
@@ -166,14 +201,15 @@ private fun SecretHeader(modifier: Modifier = Modifier) {
 @Composable
 private fun PinProgressDots(
     filled: Int,
+    totalDots: Int,
     modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = modifier.width(100.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        repeat(4) { index ->
+        repeat(totalDots) { index ->
             Box(
                 modifier = Modifier
                     .size(12.dp)
@@ -189,7 +225,7 @@ private fun PinProgressDots(
 @Composable
 private fun PinKeypad(
     modifier: Modifier = Modifier,
-    onDigitPress: () -> Unit = {},
+    onDigitPress: (String) -> Unit = {},
     onBackspace: () -> Unit = {},
     onBiometricPress: () -> Unit = {}
 ) {
@@ -214,7 +250,7 @@ private fun PinKeypad(
             ) {
                 FingerprintIcon(modifier = Modifier.size(18.dp))
             }
-            PinDigitButton(number = "0", onClick = onDigitPress)
+            PinDigitButton(number = "0", onClick = { onDigitPress("0") })
             Box(
                 modifier = Modifier
                     .size(62.dp)
@@ -228,14 +264,14 @@ private fun PinKeypad(
 }
 
 @Composable
-private fun PinDigitRow(numbers: List<String>, onDigitPress: () -> Unit) {
+private fun PinDigitRow(numbers: List<String>, onDigitPress: (String) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         numbers.forEach { number ->
-            PinDigitButton(number = number, onClick = onDigitPress)
+            PinDigitButton(number = number, onClick = { onDigitPress(number) })
         }
     }
 }
@@ -409,10 +445,53 @@ private val SecretSerif = TextStyle(
     letterSpacing = 0.sp
 )
 
-@Preview(name = "Secret Access PIN", showBackground = true, backgroundColor = 0xFF08046D)
 @Composable
-private fun SecretAccessPinScreenPreview() {
-    AmanAiTheme {
-        SecretAccessPinScreen()
+private fun rememberBiometricPrompt(
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit = {}
+): BiometricPromptWrapper {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val executor = remember { androidx.core.content.ContextCompat.getMainExecutor(context) }
+    
+    val biometricPrompt = remember {
+        androidx.biometric.BiometricPrompt(
+            context as androidx.fragment.app.FragmentActivity,
+            executor,
+            object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
+                    super.onAuthenticationSucceeded(result)
+                    onSuccess()
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    super.onAuthenticationError(errorCode, errString)
+                    onError(errString.toString())
+                }
+            }
+        )
+    }
+
+    val promptInfo = remember {
+        androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Vault Verification")
+            .setSubtitle("Use biometric to unlock")
+            .setNegativeButtonText("Use PIN")
+            .build()
+    }
+
+    return remember(biometricPrompt, promptInfo) {
+        BiometricPromptWrapper(biometricPrompt, promptInfo)
+    }
+}
+
+private class BiometricPromptWrapper(
+    private val biometricPrompt: androidx.biometric.BiometricPrompt,
+    private val promptInfo: androidx.biometric.BiometricPrompt.PromptInfo
+) {
+    fun authenticate(context: android.content.Context) {
+        val biometricManager = androidx.biometric.BiometricManager.from(context)
+        if (biometricManager.canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
+            biometricPrompt.authenticate(promptInfo)
+        }
     }
 }
