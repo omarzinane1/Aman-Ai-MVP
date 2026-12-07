@@ -277,7 +277,7 @@ cb_list = [
     callbacks.EarlyStopping(monitor="val_loss", patience=8, restore_best_weights=True, verbose=1),
 ]
 
-model.fit(
+history = model.fit(
     train_ds,
     validation_data=(X_val, y_val),
     epochs=EPOCHS,
@@ -289,6 +289,16 @@ model.fit(
 # ==============================================================================
 # 7. CALIBRATION DU SEUIL, ÉVALUATION & QUALITY GATE
 # ==============================================================================
+import time
+from datetime import datetime, timezone
+from sklearn.metrics import (
+    average_precision_score,
+    confusion_matrix,
+    precision_score,
+    recall_score,
+    accuracy_score,
+)
+
 best_model = tf.keras.models.load_model(KERAS_VERSIONED_PATH)
 
 val_probs = best_model.predict(X_val, verbose=0).ravel()
@@ -300,7 +310,13 @@ test_probs = best_model.predict(X_test, verbose=0).ravel()
 test_preds = (test_probs >= best_threshold).astype(int)
 
 roc_auc = float(roc_auc_score(y_test, test_probs))
+pr_auc = float(average_precision_score(y_test, test_probs))
 f1_danger = float(f1_score(y_test, test_preds, pos_label=1))
+prec_danger = float(precision_score(y_test, test_preds, pos_label=1, zero_division=0))
+rec_danger = float(recall_score(y_test, test_preds, pos_label=1, zero_division=0))
+acc_global = float(accuracy_score(y_test, test_preds))
+tn, fp, fn, tp = confusion_matrix(y_test, test_preds).ravel()
+specificity = float(tn / (tn + fp)) if (tn + fp) > 0 else 0.0
 
 print("\n=== RÉSULTATS FINAUX (TEST SANS FUITE DE DONNÉES) ===")
 print(classification_report(y_test, test_preds, target_names=["NORMAL (0)", "DANGER (1)"]))
@@ -308,37 +324,174 @@ print(f"ROC-AUC Test : {roc_auc:.4f} (min requis : {MIN_ROC_AUC})")
 print(f"F1 Danger    : {f1_danger:.4f} (min requis : {MIN_F1_DANGER})")
 print(f"Seuil optimal: {best_threshold:.3f}")
 
-if roc_auc < MIN_ROC_AUC or f1_danger < MIN_F1_DANGER:
-    print("❌ QUALITY GATE ÉCHOUÉ : Le modèle n'atteint pas les performances minimales. Déploiement bloqué.")
-    sys.exit(1)
+quality_passed = (roc_auc >= MIN_ROC_AUC) and (f1_danger >= MIN_F1_DANGER)
 
 # ==============================================================================
-# 8. EXPORT TFLITE & MÉTADONNÉES POUR ANDROID KOTLIN
+# 8. EXPORT TFLITE, MÉTADONNÉES & RAPPORTS DÉTAILLÉS (HTML + MARKDOWN)
 # ==============================================================================
 converter = tf.lite.TFLiteConverter.from_keras_model(best_model)
 converter.optimizations = [tf.lite.Optimize.DEFAULT]
-tflite_bytes = converter.convert()
+tflite_model = converter.convert()
 
 with open(TFLITE_VERSIONED_PATH, "wb") as f:
-    f.write(tflite_bytes)
+    f.write(tflite_model)
 shutil.copyfile(TFLITE_VERSIONED_PATH, TFLITE_LATEST_PATH)
 
-metadata = {
-    "version": MODEL_VERSION,
-    "threshold": round(best_threshold, 4),
-    "sample_rate": SR,
-    "duration_sec": DURATION,
-    "n_mels": N_MELS,
-    "n_fft": N_FFT,
-    "hop_length": HOP_LENGTH,
+# Mesure de latence d'inférence TFLite sur 1 fenêtre de 3s
+interpreter = tf.lite.Interpreter(model_content=tflite_model)
+interpreter.allocate_tensors()
+in_details = interpreter.get_input_details()[0]
+sample_input = X_test[:1].astype(np.float32)
+for _ in range(5):
+    interpreter.set_tensor(in_details["index"], sample_input)
+    interpreter.invoke()
+t0 = time.perf_counter()
+for _ in range(50):
+    interpreter.set_tensor(in_details["index"], sample_input)
+    interpreter.invoke()
+latency_ms = ((time.perf_counter() - t0) / 50.0) * 1000.0
+
+keras_size_kb = os.path.getsize(KERAS_VERSIONED_PATH) / 1024.0
+tflite_size_kb = os.path.getsize(TFLITE_LATEST_PATH) / 1024.0
+trained_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+epochs_ran = len(history.history.get("loss", []))
+source_counts = df["source"].value_counts().to_dict()
+
+meta_payload = {
+    "model_version": MODEL_VERSION,
+    "trained_at_utc": trained_at,
+    "quality_gate_passed": quality_passed,
+    "optimal_threshold": round(best_threshold, 4),
     "metrics": {
         "roc_auc": round(roc_auc, 4),
-        "f1_danger": round(f1_danger, 4)
-    }
+        "pr_auc": round(pr_auc, 4),
+        "f1_danger": round(f1_danger, 4),
+        "precision_danger": round(prec_danger, 4),
+        "recall_danger": round(rec_danger, 4),
+        "specificity_normal": round(specificity, 4),
+        "accuracy": round(acc_global, 4),
+    },
+    "confusion_matrix": {"tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)},
+    "audio_params": {"sample_rate": SR, "duration_sec": DURATION, "n_mels": N_MELS, "n_fft": N_FFT, "hop_length": HOP_LENGTH},
+    "tflite_size_kb": round(tflite_size_kb, 1),
+    "inference_latency_ms": round(latency_ms, 2),
 }
 with open(META_LATEST_PATH, "w", encoding="utf-8") as f:
-    json.dump(metadata, f, indent=2)
+    json.dump(meta_payload, f, indent=2, ensure_ascii=False)
 
-# Nettoyer le dossier ESC-50 cloné pour ne pas alourdir les artefacts GitLab
-shutil.rmtree(ESC50_ROOT, ignore_errors=True)
-print(f"✅ Succès ! Modèle {MODEL_VERSION} prêt pour Android ({len(tflite_bytes)/1024:.1f} KB).")
+# --- Rapport Markdown ---
+source_rows_md = "\n".join(f"| {src} | {cnt} |" for src, cnt in source_counts.items())
+epoch_rows_md = "\n".join(
+    f"| {i+1} | {history.history['loss'][i]:.4f} | {history.history['accuracy'][i]:.4f} | "
+    f"{history.history['auc'][i]:.4f} | {history.history['val_loss'][i]:.4f} | "
+    f"{history.history['val_accuracy'][i]:.4f} | {history.history['val_auc'][i]:.4f} |"
+    for i in range(epochs_ran)
+)
+
+report_md = f"""# Rapport d'Entraînement Audio — {MODEL_VERSION}
+
+- **Date d'exécution :** {trained_at}
+- **Statut Quality Gate :** {"VALIDÉ" if quality_passed else "ÉCHEC"} (ROC-AUC >= {MIN_ROC_AUC}, F1 Danger >= {MIN_F1_DANGER})
+- **Seuil optimal recommandé :** `{best_threshold:.4f}`
+- **Taille TFLite :** {tflite_size_kb:.1f} Ko (Keras : {keras_size_kb:.1f} Ko)
+- **Latence moyenne TFLite (CPU) :** {latency_ms:.2f} ms / fenêtre de {DURATION}s
+
+## 1. Métriques sur le Jeu de Test
+| Métrique | Valeur |
+| :--- | :--- |
+| ROC-AUC | **{roc_auc:.4f}** |
+| PR-AUC | **{pr_auc:.4f}** |
+| F1-Score (DANGER) | **{f1_danger:.4f}** |
+| Précision (DANGER) | {prec_danger:.4f} |
+| Rappel / Sensibilité (DANGER) | {rec_danger:.4f} |
+| Spécificité (NORMAL) | {specificity:.4f} |
+| Exactitude globale (Accuracy) | {acc_global:.4f} |
+
+## 2. Matrice de Confusion (Test)
+| Réel \\ Prédit | NORMAL (0) | DANGER (1) |
+| :--- | :---: | :---: |
+| **NORMAL (0)** | {tn} (TN) | {fp} (FP) |
+| **DANGER (1)** | {fn} (FN) | {tp} (TP) |
+
+## 3. Répartition des Datasets ({len(df)} extraits)
+| Source | Nombre d'extraits |
+| :--- | :---: |
+{source_rows_md}
+
+- **Split :** Train = {len(X_train)} | Validation = {len(X_val)} | Test = {len(X_test)}
+- **Class Weights :** Normal = `{class_weights[0]:.3f}`, Danger = `{class_weights[1]:.3f}`
+
+## 4. Historique par Époque ({epochs_ran}/{EPOCHS})
+| Époque | Train Loss | Train Acc | Train AUC | Val Loss | Val Acc | Val AUC |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+{epoch_rows_md}
+"""
+
+REPORT_MD_PATH = os.path.join(ARTIFACTS_DIR, "model_training_report.md")
+with open(REPORT_MD_PATH, "w", encoding="utf-8") as f:
+    f.write(report_md)
+
+# --- Rapport HTML visuel (ouvrable directement dans un navigateur) ---
+source_rows_html = "".join(f"<tr><td>{src}</td><td>{cnt}</td></tr>" for src, cnt in source_counts.items())
+epoch_rows_html = "".join(
+    f"<tr><td>{i+1}</td><td>{history.history['loss'][i]:.4f}</td><td>{history.history['accuracy'][i]:.4f}</td>"
+    f"<td>{history.history['auc'][i]:.4f}</td><td>{history.history['val_loss'][i]:.4f}</td>"
+    f"<td>{history.history['val_accuracy'][i]:.4f}</td><td>{history.history['val_auc'][i]:.4f}</td></tr>"
+    for i in range(epochs_ran)
+)
+
+report_html = f"""<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Rapport Modèle Audio {MODEL_VERSION}</title>
+<style>
+  body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 32px; background: #0f172a; color: #e2e8f0; }}
+  h1, h2 {{ color: #38bdf8; }}
+  .badge {{ display: inline-block; padding: 6px 14px; border-radius: 999px; font-weight: bold; background: {"#16a34a" if quality_passed else "#dc2626"}; color: white; }}
+  .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin: 20px 0; }}
+  .card {{ background: #1e293b; padding: 16px; border-radius: 10px; border: 1px solid #334155; }}
+  .card .val {{ font-size: 1.6em; font-weight: bold; color: #f8fafc; margin-top: 6px; }}
+  table {{ width: 100%; border-collapse: collapse; margin: 16px 0; background: #1e293b; }}
+  th, td {{ padding: 10px 12px; border: 1px solid #334155; text-align: left; }}
+  th {{ background: #334155; color: #f8fafc; }}
+</style>
+</head>
+<body>
+  <h1>Rapport d'Entraînement Audio — {MODEL_VERSION}</h1>
+  <p>Généré le {trained_at} &nbsp;|&nbsp; <span class="badge">{"QUALITY GATE VALIDÉ" if quality_passed else "QUALITY GATE ÉCHOUÉ"}</span></p>
+  <div class="grid">
+    <div class="card"><div>ROC-AUC (Test)</div><div class="val">{roc_auc:.4f}</div></div>
+    <div class="card"><div>F1-Score Danger</div><div class="val">{f1_danger:.4f}</div></div>
+    <div class="card"><div>Rappel Danger</div><div class="val">{rec_danger:.4f}</div></div>
+    <div class="card"><div>Précision Danger</div><div class="val">{prec_danger:.4f}</div></div>
+    <div class="card"><div>Seuil Optimal</div><div class="val">{best_threshold:.3f}</div></div>
+    <div class="card"><div>Taille TFLite</div><div class="val">{tflite_size_kb:.1f} Ko</div></div>
+    <div class="card"><div>Latence CPU</div><div class="val">{latency_ms:.2f} ms</div></div>
+  </div>
+  <h2>Matrice de Confusion (Jeu de Test : {len(X_test)} extraits)</h2>
+  <table>
+    <tr><th>Réel \\ Prédit</th><th>NORMAL (0)</th><th>DANGER (1)</th></tr>
+    <tr><td><b>NORMAL (0)</b></td><td>{tn} (Vrais Négatifs)</td><td>{fp} (Faux Positifs)</td></tr>
+    <tr><td><b>DANGER (1)</b></td><td>{fn} (Faux Négatifs)</td><td>{tp} (Vrais Positifs)</td></tr>
+  </table>
+  <h2>Datasets & Répartition</h2>
+  <table><tr><th>Source</th><th>Extraits</th></tr>{source_rows_html}</table>
+  <p>Split : Train = {len(X_train)} | Validation = {len(X_val)} | Test = {len(X_test)} — Paramètres : SR={SR}Hz, Durée={DURATION}s, N_MELS={N_MELS}</p>
+  <h2>Historique d'Entraînement ({epochs_ran}/{EPOCHS} époques)</h2>
+  <table>
+    <tr><th>Époque</th><th>Train Loss</th><th>Train Acc</th><th>Train AUC</th><th>Val Loss</th><th>Val Acc</th><th>Val AUC</th></tr>
+    {epoch_rows_html}
+  </table>
+</body>
+</html>"""
+
+REPORT_HTML_PATH = os.path.join(ARTIFACTS_DIR, "model_training_report.html")
+with open(REPORT_HTML_PATH, "w", encoding="utf-8") as f:
+    f.write(report_html)
+
+if not quality_passed:
+    print("❌ Quality Gate non atteint : déploiement bloqué.")
+    sys.exit(1)
+
+print(f"✅ Rapports générés : {REPORT_HTML_PATH} et {REPORT_MD_PATH}")
