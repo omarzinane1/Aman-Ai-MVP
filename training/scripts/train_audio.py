@@ -2,9 +2,12 @@ import os
 import sys
 import glob
 import json
+import time
 import shutil
 import subprocess
 import warnings
+from datetime import datetime, timezone
+
 import numpy as np
 import pandas as pd
 import librosa
@@ -12,7 +15,17 @@ import soundfile as sf
 
 from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.utils.class_weight import compute_class_weight
-from sklearn.metrics import classification_report, roc_auc_score, precision_recall_curve, f1_score
+from sklearn.metrics import (
+    classification_report,
+    roc_auc_score,
+    precision_recall_curve,
+    f1_score,
+    average_precision_score,
+    confusion_matrix,
+    precision_score,
+    recall_score,
+    accuracy_score,
+)
 
 import tensorflow as tf
 from tensorflow.keras import layers, models, callbacks
@@ -21,23 +34,22 @@ import kagglehub
 warnings.filterwarnings("ignore")
 
 # ==============================================================================
-# 1. VERSIONING AUTOMATIQUE & CONFIGURATION (Zéro modification manuelle)
+# 1. VERSIONING AUTOMATIQUE & CONFIGURATION
 # ==============================================================================
 MODEL_VERSION = os.getenv("MODEL_VERSION", "v4.0.0-local")
 ARTIFACTS_DIR = os.getenv("ARTIFACTS_DIR", "artifacts")
 os.makedirs(ARTIFACTS_DIR, exist_ok=True)
 
-# Fichiers archivés avec numéro de version + fichier fixe pour Android
 KERAS_VERSIONED_PATH  = os.path.join(ARTIFACTS_DIR, f"best_model_{MODEL_VERSION}.keras")
 TFLITE_VERSIONED_PATH = os.path.join(ARTIFACTS_DIR, f"audio_classifier_{MODEL_VERSION}.tflite")
 TFLITE_LATEST_PATH    = os.path.join(ARTIFACTS_DIR, "audio_classifier.tflite")
 META_LATEST_PATH      = os.path.join(ARTIFACTS_DIR, "audio_model_meta.json")
+REPORT_MD_PATH        = os.path.join(ARTIFACTS_DIR, "model_training_report.md")
+REPORT_HTML_PATH      = os.path.join(ARTIFACTS_DIR, "model_training_report.html")
 
-# Seuils minimums pour autoriser le déploiement dans Android (Quality Gate)
 MIN_ROC_AUC   = float(os.getenv("MIN_ROC_AUC", "0.88"))
 MIN_F1_DANGER = float(os.getenv("MIN_F1_DANGER", "0.75"))
 
-# Paramètres Audio & Entraînement
 SEED = 42
 np.random.seed(SEED)
 tf.random.set_seed(SEED)
@@ -55,33 +67,7 @@ LEARNING_RATE = 1e-3
 print(f"🚀 Démarrage entraînement automatique | Version : {MODEL_VERSION}")
 
 # ==============================================================================
-# 2. TÉLÉCHARGEMENT DES DATASETS (Kaggle + ESC-50)
-# ==============================================================================
-ESC50_ROOT = os.path.join(ARTIFACTS_DIR, "ESC-50")
-if not os.path.exists(ESC50_ROOT):
-    subprocess.run(
-        ["git", "clone", "--depth", "1", "https://github.com/karolpiczak/ESC-50.git", ESC50_ROOT],
-        check=True
-    )
-
-sesa_dir = kagglehub.dataset_download("whats2000/human-screaming-detection-dataset")
-viol_dir = kagglehub.dataset_download("fangfangz/audio-based-violence-detection-dataset")
-
-def find_subfolder(base_dir, target_names):
-    targets = {name.lower() for name in target_names}
-    for root, dirs, _ in os.walk(base_dir):
-        for d in dirs:
-            if d.lower() in targets:
-                return os.path.join(root, d)
-    return None
-
-screaming_path    = find_subfolder(sesa_dir, ["Screaming", "Scream"])
-notscreaming_path = find_subfolder(sesa_dir, ["NotScreaming", "Not_Screaming"])
-esc50_audio_path  = os.path.join(ESC50_ROOT, "audio")
-esc50_meta_path   = os.path.join(ESC50_ROOT, "meta", "esc50.csv")
-
-# ==============================================================================
-# 3. PRÉPARATION DES EXTRAITS (Timestamps VSD + Sons pièges ESC-50)
+# 2. UTILITAIRES EXTRACTION & NETTOYAGE DISQUE
 # ==============================================================================
 AUDIO_EXTS = ("*.wav", "*.mp3", "*.flac", "*.ogg", "*.m4a")
 
@@ -92,74 +78,26 @@ def list_audio_files(folder):
             files.extend(glob.glob(os.path.join(folder, "**", ext), recursive=True))
     return sorted(files)
 
-records = []
+def find_subfolder(base_dir, target_names):
+    targets = {name.lower() for name in target_names}
+    for root, dirs, _ in os.walk(base_dir):
+        for d in dirs:
+            if d.lower() in targets:
+                return os.path.join(root, d)
+    return None
 
-# SESA (peak_rms=True sur Screaming pour cibler exactement le moment du cri)
-for f in list_audio_files(screaming_path):
-    records.append({"path": f, "label": 1, "source": "SESA_Screaming", "start": None, "duration": None, "peak_rms": True})
-for f in list_audio_files(notscreaming_path):
-    records.append({"path": f, "label": 0, "source": "SESA_NotScreaming", "start": None, "duration": None, "peak_rms": False})
+def cleanup_kaggle_archives():
+    cache_root = os.path.expanduser("~/.cache/kagglehub")
+    for arc in glob.glob(os.path.join(cache_root, "**", "*.archive"), recursive=True):
+        try:
+            os.remove(arc)
+        except OSError:
+            pass
 
-# VSD (découpage précis via VSD.xlsx)
-vsd_audio_dir = os.path.join(viol_dir, "audios_VSD", "audios_VSD")
-vsd_xlsx = os.path.join(viol_dir, "VSD.xlsx")
-vsd_files = {
-    os.path.splitext(os.path.basename(f))[0].lower(): f
-    for f in list_audio_files(vsd_audio_dir)
-}
+def cleanup_kaggle_all():
+    cache_root = os.path.expanduser("~/.cache/kagglehub")
+    shutil.rmtree(cache_root, ignore_errors=True)
 
-if os.path.exists(vsd_xlsx):
-    vsd_df = pd.read_excel(vsd_xlsx)
-    vsd_df["File_segment_name"] = vsd_df["File_segment_name"].ffill()
-    for _, r in vsd_df.iterrows():
-        seg_name = str(r["File_segment_name"]).strip().lower().replace(".wav", "")
-        v_start = pd.to_numeric(r["Violence_start"], errors="coerce")
-        v_end = pd.to_numeric(r["Violence_end"], errors="coerce")
-        if seg_name not in vsd_files or pd.isna(v_start) or pd.isna(v_end):
-            continue
-        seg_len = float(v_end - v_start)
-        if seg_len < 1.5:
-            continue
-        fpath = vsd_files[seg_name]
-        if seg_len < DURATION:
-            records.append({"path": fpath, "label": 1, "source": "VSD_Violence", "start": float(v_start), "duration": seg_len, "peak_rms": False})
-        else:
-            t = float(v_start)
-            while t + DURATION <= v_end:
-                records.append({"path": fpath, "label": 1, "source": "VSD_Violence", "start": t, "duration": DURATION, "peak_rms": False})
-                t += DURATION
-
-for stem, fpath in vsd_files.items():
-    if stem.startswith("noviolence"):
-        total_dur = sf.info(fpath).duration
-        if total_dur <= DURATION:
-            records.append({"path": fpath, "label": 0, "source": "VSD_NonViolence", "start": 0.0, "duration": DURATION, "peak_rms": False})
-        else:
-            n_slices = min(5, int(total_dur // DURATION))
-            for s in np.linspace(0, total_dur - DURATION, n_slices):
-                records.append({"path": fpath, "label": 0, "source": "VSD_NonViolence", "start": float(s), "duration": DURATION, "peak_rms": False})
-
-# ESC-50 : sons calmes + sons forts/aigus "pièges" (sirènes, klaxons, verre brisé...)
-categories_esc50 = [
-    "laughing", "clapping", "crying_baby", "sneezing", "breathing",
-    "coughing", "footsteps", "door_wood_knock", "keyboard_typing", "clock_alarm",
-    "chirping_birds", "rain", "wind", "crackling_fire", "water_drops",
-    "siren", "car_horn", "glass_breaking", "dog", "fireworks",
-    "thunderstorm", "chainsaw", "engine"
-]
-esc_df = pd.read_csv(esc50_meta_path)
-esc_df = esc_df[esc_df["category"].isin(categories_esc50)]
-for fname in esc_df["filename"]:
-    full_path = os.path.join(esc50_audio_path, fname)
-    if os.path.exists(full_path):
-        records.append({"path": full_path, "label": 0, "source": "ESC50", "start": None, "duration": None, "peak_rms": False})
-
-df = pd.DataFrame(records).drop_duplicates(subset=["path", "start"]).reset_index(drop=True)
-print(f"📊 Extraits indexés : {len(df)} (NORMAL={(df['label']==0).sum()}, DANGER={(df['label']==1).sum()})")
-
-# ==============================================================================
-# 4. EXTRACTION MEL-SPECTROGRAMMES (Pic RMS sur Screaming)
-# ==============================================================================
 def extract_mel(file_path, start=None, duration=None, peak_rms=False):
     try:
         if start is not None and not pd.isna(start):
@@ -188,23 +126,119 @@ def extract_mel(file_path, start=None, duration=None, peak_rms=False):
         return None
 
 X_list, y_list, groups_list = [], [], []
-for _, row in df.iterrows():
-    spec = extract_mel(row["path"], row["start"], row["duration"], row["peak_rms"])
-    if spec is not None:
-        X_list.append(spec)
-        y_list.append(row["label"])
-        groups_list.append(row["path"])
+source_counts = {}
+
+def process_records(records):
+    if not records:
+        return
+    sub_df = pd.DataFrame(records).drop_duplicates(subset=["path", "start"]).reset_index(drop=True)
+    for _, row in sub_df.iterrows():
+        spec = extract_mel(row["path"], row["start"], row["duration"], row["peak_rms"])
+        if spec is not None:
+            X_list.append(spec)
+            y_list.append(row["label"])
+            groups_list.append(row["path"])
+            src = row["source"]
+            source_counts[src] = source_counts.get(src, 0) + 1
+
+# ==============================================================================
+# 3. TRAITEMENT SÉQUENTIEL DES DATASETS (Libération disque immédiate)
+# ==============================================================================
+# --- A. ESC-50 ---
+ESC50_TMP = "/tmp/ESC-50"
+shutil.rmtree(ESC50_TMP, ignore_errors=True)
+subprocess.run(
+    ["git", "clone", "--depth", "1", "https://github.com/karolpiczak/ESC-50.git", ESC50_TMP],
+    check=True
+)
+esc50_audio_path = os.path.join(ESC50_TMP, "audio")
+esc50_meta_path  = os.path.join(ESC50_TMP, "meta", "esc50.csv")
+categories_esc50 = [
+    "laughing", "clapping", "crying_baby", "sneezing", "breathing",
+    "coughing", "footsteps", "door_wood_knock", "keyboard_typing", "clock_alarm",
+    "chirping_birds", "rain", "wind", "crackling_fire", "water_drops",
+    "siren", "car_horn", "glass_breaking", "dog", "fireworks",
+    "thunderstorm", "chainsaw", "engine"
+]
+esc_df = pd.read_csv(esc50_meta_path)
+esc_df = esc_df[esc_df["category"].isin(categories_esc50)]
+esc_records = []
+for fname in esc_df["filename"]:
+    full_path = os.path.join(esc50_audio_path, fname)
+    if os.path.exists(full_path):
+        esc_records.append({"path": full_path, "label": 0, "source": "ESC50", "start": None, "duration": None, "peak_rms": False})
+process_records(esc_records)
+shutil.rmtree(ESC50_TMP, ignore_errors=True)
+print(f"✅ ESC-50 traité et nettoyé ({len(X_list)} extraits au total)")
+
+# --- B. SESA (Human Screaming Detection) ---
+sesa_dir = kagglehub.dataset_download("whats2000/human-screaming-detection-dataset")
+cleanup_kaggle_archives()
+screaming_path    = find_subfolder(sesa_dir, ["Screaming", "Scream"])
+notscreaming_path = find_subfolder(sesa_dir, ["NotScreaming", "Not_Screaming"])
+sesa_records = []
+for f in list_audio_files(screaming_path):
+    sesa_records.append({"path": f, "label": 1, "source": "SESA_Screaming", "start": None, "duration": None, "peak_rms": True})
+for f in list_audio_files(notscreaming_path):
+    sesa_records.append({"path": f, "label": 0, "source": "SESA_NotScreaming", "start": None, "duration": None, "peak_rms": False})
+process_records(sesa_records)
+cleanup_kaggle_all()
+print(f"✅ SESA traité et nettoyé ({len(X_list)} extraits au total)")
+
+# --- C. VSD (Audio-based Violence Detection) ---
+viol_dir = kagglehub.dataset_download("fangfangz/audio-based-violence-detection-dataset")
+cleanup_kaggle_archives()
+vsd_audio_dir = os.path.join(viol_dir, "audios_VSD", "audios_VSD")
+vsd_xlsx = os.path.join(viol_dir, "VSD.xlsx")
+vsd_files = {
+    os.path.splitext(os.path.basename(f))[0].lower(): f
+    for f in list_audio_files(vsd_audio_dir)
+}
+vsd_records = []
+if os.path.exists(vsd_xlsx):
+    vsd_df = pd.read_excel(vsd_xlsx)
+    vsd_df["File_segment_name"] = vsd_df["File_segment_name"].ffill()
+    for _, r in vsd_df.iterrows():
+        seg_name = str(r["File_segment_name"]).strip().lower().replace(".wav", "")
+        v_start = pd.to_numeric(r["Violence_start"], errors="coerce")
+        v_end = pd.to_numeric(r["Violence_end"], errors="coerce")
+        if seg_name not in vsd_files or pd.isna(v_start) or pd.isna(v_end):
+            continue
+        seg_len = float(v_end - v_start)
+        if seg_len < 1.5:
+            continue
+        fpath = vsd_files[seg_name]
+        if seg_len < DURATION:
+            vsd_records.append({"path": fpath, "label": 1, "source": "VSD_Violence", "start": float(v_start), "duration": seg_len, "peak_rms": False})
+        else:
+            t = float(v_start)
+            while t + DURATION <= v_end:
+                vsd_records.append({"path": fpath, "label": 1, "source": "VSD_Violence", "start": t, "duration": DURATION, "peak_rms": False})
+                t += DURATION
+
+for stem, fpath in vsd_files.items():
+    if stem.startswith("noviolence"):
+        total_dur = sf.info(fpath).duration
+        if total_dur <= DURATION:
+            vsd_records.append({"path": fpath, "label": 0, "source": "VSD_NonViolence", "start": 0.0, "duration": DURATION, "peak_rms": False})
+        else:
+            n_slices = min(5, int(total_dur // DURATION))
+            for s in np.linspace(0, total_dur - DURATION, n_slices):
+                vsd_records.append({"path": fpath, "label": 0, "source": "VSD_NonViolence", "start": float(s), "duration": DURATION, "peak_rms": False})
+
+process_records(vsd_records)
+cleanup_kaggle_all()
 
 X = np.array(X_list, dtype=np.float32)[..., np.newaxis]
 y = np.array(y_list, dtype=np.int32)
 groups = np.array(groups_list)
+print(f"📊 Extraits indexés : {len(X)} (NORMAL={(y==0).sum()}, DANGER={(y==1).sum()})")
 
 # ==============================================================================
-# 5. SPLIT SANS FUITE DE DONNÉES (StratifiedGroupKFold par fichier source)
+# 4. SPLIT SANS FUITE DE DONNÉES (StratifiedGroupKFold)
 # ==============================================================================
 sgkf = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=SEED)
 folds = list(sgkf.split(X, y, groups))
-train_idx = np.concatenate([folds[0][0], folds[1][0]])
 train_idx = np.setdiff1d(np.arange(len(X)), np.concatenate([folds[0][1], folds[1][1]]))
 val_idx   = folds[0][1]
 test_idx  = folds[1][1]
@@ -216,12 +250,9 @@ X_test, y_test   = X[test_idx], y[test_idx]
 weights = compute_class_weight("balanced", classes=np.unique(y_train), y=y_train)
 class_weights = {0: float(weights[0]), 1: float(weights[1])}
 
-# Data Augmentation (bruit léger + SpecAugment uniquement sur Train)
 def augment_spec(spec, label):
-    # Bruit gaussien léger
     noise = tf.random.normal(shape=tf.shape(spec), mean=0.0, stddev=0.015)
     spec = tf.clip_by_value(spec + noise, 0.0, 1.0)
-    # Masquage fréquentiel (SpecAugment)
     if tf.random.uniform(()) < 0.5:
         f_mask = tf.random.uniform((), 2, 8, dtype=tf.int32)
         f0 = tf.random.uniform((), 0, N_MELS - f_mask, dtype=tf.int32)
@@ -242,7 +273,7 @@ train_ds = (
 )
 
 # ==============================================================================
-# 6. MODÈLE CNN & ENTRAÎNEMENT
+# 5. MODÈLE CNN & ENTRAÎNEMENT
 # ==============================================================================
 def build_cnn(input_shape):
     inputs = layers.Input(shape=input_shape)
@@ -287,18 +318,8 @@ history = model.fit(
 )
 
 # ==============================================================================
-# 7. CALIBRATION DU SEUIL, ÉVALUATION & QUALITY GATE
+# 6. ÉVALUATION, EXPORT TFLITE & RAPPORTS DÉTAILLÉS
 # ==============================================================================
-import time
-from datetime import datetime, timezone
-from sklearn.metrics import (
-    average_precision_score,
-    confusion_matrix,
-    precision_score,
-    recall_score,
-    accuracy_score,
-)
-
 best_model = tf.keras.models.load_model(KERAS_VERSIONED_PATH)
 
 val_probs = best_model.predict(X_val, verbose=0).ravel()
@@ -326,9 +347,6 @@ print(f"Seuil optimal: {best_threshold:.3f}")
 
 quality_passed = (roc_auc >= MIN_ROC_AUC) and (f1_danger >= MIN_F1_DANGER)
 
-# ==============================================================================
-# 8. EXPORT TFLITE, MÉTADONNÉES & RAPPORTS DÉTAILLÉS (HTML + MARKDOWN)
-# ==============================================================================
 converter = tf.lite.TFLiteConverter.from_keras_model(best_model)
 converter.optimizations = [tf.lite.Optimize.DEFAULT]
 tflite_model = converter.convert()
@@ -337,7 +355,6 @@ with open(TFLITE_VERSIONED_PATH, "wb") as f:
     f.write(tflite_model)
 shutil.copyfile(TFLITE_VERSIONED_PATH, TFLITE_LATEST_PATH)
 
-# Mesure de latence d'inférence TFLite sur 1 fenêtre de 3s
 interpreter = tf.lite.Interpreter(model_content=tflite_model)
 interpreter.allocate_tensors()
 in_details = interpreter.get_input_details()[0]
@@ -355,7 +372,6 @@ keras_size_kb = os.path.getsize(KERAS_VERSIONED_PATH) / 1024.0
 tflite_size_kb = os.path.getsize(TFLITE_LATEST_PATH) / 1024.0
 trained_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
 epochs_ran = len(history.history.get("loss", []))
-source_counts = df["source"].value_counts().to_dict()
 
 meta_payload = {
     "model_version": MODEL_VERSION,
@@ -379,7 +395,6 @@ meta_payload = {
 with open(META_LATEST_PATH, "w", encoding="utf-8") as f:
     json.dump(meta_payload, f, indent=2, ensure_ascii=False)
 
-# --- Rapport Markdown ---
 source_rows_md = "\n".join(f"| {src} | {cnt} |" for src, cnt in source_counts.items())
 epoch_rows_md = "\n".join(
     f"| {i+1} | {history.history['loss'][i]:.4f} | {history.history['accuracy'][i]:.4f} | "
@@ -413,7 +428,7 @@ report_md = f"""# Rapport d'Entraînement Audio — {MODEL_VERSION}
 | **NORMAL (0)** | {tn} (TN) | {fp} (FP) |
 | **DANGER (1)** | {fn} (FN) | {tp} (TP) |
 
-## 3. Répartition des Datasets ({len(df)} extraits)
+## 3. Répartition des Datasets ({len(X)} extraits)
 | Source | Nombre d'extraits |
 | :--- | :---: |
 {source_rows_md}
@@ -426,12 +441,9 @@ report_md = f"""# Rapport d'Entraînement Audio — {MODEL_VERSION}
 | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 {epoch_rows_md}
 """
-
-REPORT_MD_PATH = os.path.join(ARTIFACTS_DIR, "model_training_report.md")
 with open(REPORT_MD_PATH, "w", encoding="utf-8") as f:
     f.write(report_md)
 
-# --- Rapport HTML visuel (ouvrable directement dans un navigateur) ---
 source_rows_html = "".join(f"<tr><td>{src}</td><td>{cnt}</td></tr>" for src, cnt in source_counts.items())
 epoch_rows_html = "".join(
     f"<tr><td>{i+1}</td><td>{history.history['loss'][i]:.4f}</td><td>{history.history['accuracy'][i]:.4f}</td>"
@@ -486,7 +498,6 @@ report_html = f"""<!DOCTYPE html>
 </body>
 </html>"""
 
-REPORT_HTML_PATH = os.path.join(ARTIFACTS_DIR, "model_training_report.html")
 with open(REPORT_HTML_PATH, "w", encoding="utf-8") as f:
     f.write(report_html)
 
