@@ -1,6 +1,7 @@
 # Secrets
 backend/.env
 backend/fcm_key.json
+.*
 
 # Node.js
 node_modules/
