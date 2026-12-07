@@ -1,3 +1,234 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_BRANCH'
+
+stages:
+  - test
+  - package
+  - release
+  - train
+
+backend-tests:
+  stage: test
+  image: node:22-bookworm
+  services:
+    - name: postgres:15-alpine
+      alias: postgres
+  variables:
+    POSTGRES_USER: aman
+    POSTGRES_PASSWORD: ci-only
+    POSTGRES_DB: aman_test
+    TEST_DATABASE_URL: postgresql://aman:ci-only@postgres:5432/aman_test
+  script:
+    - cd backend
+    - npm ci --ignore-scripts --no-audit --no-fund
+    - npm audit --omit=dev --audit-level=high
+    - npm test
+    - cd ..
+    - node --check backend/server.js
+    - node --check firebase/functions/index.js
+    - node --check firebase/functions/alertHandler.js
+
+firebase-tests:
+  stage: test
+  image: node:22-bookworm
+  script:
+    - cd firebase/functions
+    - npm test
+
+training-tests:
+  stage: test
+  image: python:3.11-slim
+  script:
+    - python -m unittest discover -s training/tests -p "test_*.py" -v
+
+android-build:
+  stage: package
+  image: ghcr.io/cirruslabs/android-sdk:35
+  cache:
+    key: android-gradle
+    paths:
+      - .gradle/caches/
+      - .gradle/wrapper/
+  variables:
+    GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
+  script:
+    - |
+      set -eu
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        : "${ANDROID_KEYSTORE_BASE64:?Set the ANDROID_KEYSTORE_BASE64 CI/CD variable}"
+        : "${ANDROID_KEYSTORE_PASSWORD:?Set the ANDROID_KEYSTORE_PASSWORD CI/CD variable}"
+        : "${ANDROID_KEY_ALIAS:?Set the ANDROID_KEY_ALIAS CI/CD variable}"
+        : "${ANDROID_KEY_PASSWORD:?Set the ANDROID_KEY_PASSWORD CI/CD variable}"
+        printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$CI_PROJECT_DIR/aman-release.jks"
+        export ANDROID_KEYSTORE_PATH="$CI_PROJECT_DIR/aman-release.jks"
+      fi
+      cd android
+      ./gradlew testDebugUnitTest assembleRelease --no-daemon --max-workers=1
+      cd ..
+      sha256sum android/app/build/outputs/apk/release/*.apk \
+        > android/app/build/outputs/apk/release/SHA256SUMS
+  after_script:
+    - rm -f "$CI_PROJECT_DIR/aman-release.jks"
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - android/app/build/outputs/apk/release/
+      - android/app/build/test-results/testDebugUnitTest/
+      - android/app/build/outputs/androidTest-results/
+
+android-instrumentation:
+  stage: test
+  image: ghcr.io/cirruslabs/android-sdk:35
+  tags:
+    - android-kvm
+  rules:
+    - if: '$ANDROID_KVM_RUNNER == "true"'
+  variables:
+    ANDROID_AVD_HOME: "$CI_PROJECT_DIR/.android/avd"
+  script:
+    - |
+      set -eu
+      yes | sdkmanager --licenses >/dev/null
+      sdkmanager --install "emulator" "system-images;android-34;google_apis;x86_64"
+      echo no | avdmanager create avd --force -n ci -k "system-images;android-34;google_apis;x86_64" --device pixel_2
+      emulator -avd ci -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -accel auto > emulator.log 2>&1 &
+      emulator_pid=$!
+      trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+      timeout 60 adb wait-for-device
+      booted=false
+      for attempt in $(seq 1 120); do
+        if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then
+          booted=true
+          break
+        fi
+        if ! kill -0 "$emulator_pid" 2>/dev/null; then
+          cat emulator.log
+          exit 1
+        fi
+        sleep 5
+      done
+      if [ "$booted" != true ]; then
+        cat emulator.log
+        echo "Android emulator did not boot within 10 minutes" >&2
+        exit 1
+      fi
+      adb shell settings put global animator_duration_scale 0
+      cd android
+      ./gradlew connectedDebugAndroidTest --no-daemon --max-workers=1
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - android/app/build/outputs/androidTest-results/
+      - android/app/build/reports/androidTests/
+
+backend-image:
+  stage: package
+  image: docker:27-cli
+  services:
+    - name: docker:27-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_DRIVER: overlay2
+  script:
+    - docker info
+    - docker build --tag "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA" backend
+    - |
+      set -eu
+      docker run --detach --name aman-ai-backend-smoke \
+        --publish 3000:3000 \
+        --env DB_HOST=127.0.0.1 \
+        --env DB_USER=ci \
+        --env DB_PASSWORD=ci-only \
+        --env DB_NAME=ci \
+        "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA"
+      cleanup() {
+        docker logs aman-ai-backend-smoke || true
+        docker rm -f aman-ai-backend-smoke >/dev/null 2>&1 || true
+      }
+      trap cleanup 0
+      for attempt in $(seq 1 20); do
+        if wget -qO- http://docker:3000/admin >/dev/null; then
+          break
+        fi
+        if [ "$(docker inspect --format '{{.State.Running}}' aman-ai-backend-smoke)" != true ]; then
+          echo "Backend container exited before becoming ready" >&2
+          exit 1
+        fi
+        if [ "$attempt" -eq 20 ]; then
+          echo "Backend container did not respond within 20 seconds" >&2
+          exit 1
+        fi
+        sleep 1
+      done
+      cleanup
+      trap - 0
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        printf '%s' "$CI_REGISTRY_PASSWORD" |
+          docker login "$CI_REGISTRY" --username "$CI_REGISTRY_USER" --password-stdin
+        docker tag "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA" "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_TAG"
+        docker push "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA"
+        docker push "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_TAG"
+      fi
+      docker save --output backend/aman-ai-backend.tar "$CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHA"
+      sha256sum backend/aman-ai-backend.tar > backend/aman-ai-backend.tar.sha256
+  artifacts:
+    expire_in: 14 days
+    paths:
+      - backend/aman-ai-backend.tar
+      - backend/aman-ai-backend.tar.sha256
+
+publish-release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/cli:latest
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v.*/'
+  needs:
+    - job: backend-tests
+      artifacts: false
+    - job: firebase-tests
+      artifacts: false
+    - job: training-tests
+      artifacts: false
+    - job: android-build
+      artifacts: true
+    - job: backend-image
+      artifacts: false
+    - job: android-instrumentation
+      optional: true
+      artifacts: false
+  before_script:
+    - apk add --no-cache curl zip
+  script:
+    - |
+      set -eu
+      mkdir -p dist
+      cp android/app/build/outputs/apk/release/*.apk dist/
+      sha256sum dist/*.apk > dist/SHA256SUMS
+      archive="aman-ai-android-${CI_COMMIT_TAG}.zip"
+      (cd dist && zip -q "../$archive" ./*.apk SHA256SUMS)
+      package_url="$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/aman-ai/$CI_COMMIT_TAG/$archive"
+      curl --fail-with-body --header "JOB-TOKEN: $CI_JOB_TOKEN" \
+        --upload-file "$archive" "$package_url"
+  release:
+    tag_name: "$CI_COMMIT_TAG"
+    name: "AMAN-AI $CI_COMMIT_TAG"
+    description: "Automated release created by pipeline $CI_PIPELINE_URL."
+    assets:
+      links:
+        - name: "Android APKs and SHA-256 checksums"
+          url: "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/aman-ai/$CI_COMMIT_TAG/aman-ai-android-$CI_COMMIT_TAG.zip"
+        - name: "Backend container registry"
+          url: "$CI_PROJECT_URL/container_registry"
+
 train-audio-v4:
   stage: train
   image: python:3.11-slim
