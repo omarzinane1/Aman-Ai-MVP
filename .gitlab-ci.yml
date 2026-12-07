@@ -10,6 +10,7 @@ stages:
   - test
   - package
   - release
+  - train
 
 backend-tests:
   stage: test
@@ -227,3 +228,29 @@ publish-release:
           url: "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/aman-ai/$CI_COMMIT_TAG/aman-ai-android-$CI_COMMIT_TAG.zip"
         - name: "Backend container registry"
           url: "$CI_PROJECT_URL/container_registry"
+
+train-audio-v4:
+  stage: train
+  image: python:3.11-slim
+  needs: []
+  when: manual
+  allow_failure: true
+  timeout: 2h
+  variables:
+    PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  cache:
+    key: python-3.11-training
+    paths:
+      - .cache/pip
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends git libsndfile1 ffmpeg
+    - python -m pip install --upgrade pip
+    - pip install -r training/requirements.txt
+  script:
+    - python training/scripts/train_audio.py
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - "**/*.keras"
+      - "**/*.tflite"
