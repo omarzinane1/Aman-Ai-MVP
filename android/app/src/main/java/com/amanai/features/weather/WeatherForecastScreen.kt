@@ -1,7 +1,8 @@
-package com.amanai.features.fake_weather
+package com.amanai.features.weather
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amanai.app.theme.AmanAiTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.amanai.data.GlobalWeatherState
+import com.amanai.network.WeatherResponse
+import com.amanai.network.ForecastResponse
+import com.amanai.network.ForecastItem
+import java.util.Calendar
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 @Composable
 fun WeatherForecastScreen(
@@ -47,8 +58,13 @@ fun WeatherForecastScreen(
     onWeatherClick: () -> Unit = {},
     onForecastClick: () -> Unit = {},
     onSafetyClick: () -> Unit = {},
-    onSettingsClick: () -> Unit = {}
+    onSettingsClick: () -> Unit = {},
+    onLogoLongClick: () -> Unit = {}
 ) {
+    val weatherState by GlobalWeatherState.currentWeather.collectAsStateWithLifecycle()
+    val forecastState by GlobalWeatherState.forecast.collectAsStateWithLifecycle()
+    val isSevere by GlobalWeatherState.isSevereWeather.collectAsStateWithLifecycle()
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -62,13 +78,13 @@ fun WeatherForecastScreen(
                 .padding(horizontal = 30.dp)
                 .padding(top = 18.dp, bottom = 92.dp)
         ) {
-            ForecastHeader()
+            ForecastHeader(onLogoLongClick = onLogoLongClick)
             Spacer(modifier = Modifier.height(19.dp))
-            CurrentWeatherCard()
+            CurrentWeatherCard(weatherState)
             Spacer(modifier = Modifier.height(23.dp))
-            SafetyStatusCard()
+            SafetyStatusCard(isSevere = isSevere)
             Spacer(modifier = Modifier.height(24.dp))
-            ForecastListSection()
+            ForecastListSection(forecastState)
             Spacer(modifier = Modifier.height(19.dp))
             WeatherDetailsGrid()
         }
@@ -76,22 +92,31 @@ fun WeatherForecastScreen(
         ForecastBottomBar(
             modifier = Modifier.align(Alignment.BottomCenter),
             onWeatherClick = onWeatherClick,
-            onForecastClick = onForecastClick,
-            onSafetyClick = onSafetyClick,
-            onSettingsClick = onSettingsClick
+            onForecastClick = onForecastClick
         )
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ForecastHeader(modifier: Modifier = Modifier) {
+private fun ForecastHeader(
+    modifier: Modifier = Modifier,
+    onLogoLongClick: () -> Unit = {}
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(34.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CloudMark(modifier = Modifier.size(width = 16.dp, height = 11.dp))
+        CloudMark(
+            modifier = Modifier
+                .size(width = 16.dp, height = 11.dp)
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = onLogoLongClick
+                )
+        )
         Spacer(modifier = Modifier.width(7.dp))
         Text(
             text = "AMAN-AI",
@@ -108,7 +133,18 @@ private fun ForecastHeader(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CurrentWeatherCard(modifier: Modifier = Modifier) {
+private fun CurrentWeatherCard(
+    weather: WeatherResponse?,
+    modifier: Modifier = Modifier
+) {
+    val temp = weather?.main?.temp?.toInt()?.toString() ?: "--"
+    val condition = weather?.weather?.firstOrNull()?.main ?: "Loading"
+    val high = weather?.main?.tempMax?.toInt()?.toString() ?: "--"
+    val low = weather?.main?.tempMin?.toInt()?.toString() ?: "--"
+    val wind = weather?.wind?.speed?.toString() ?: "--"
+    val humidity = weather?.main?.humidity?.toString() ?: "--"
+    val location = weather?.name ?: "Detecting..."
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -127,14 +163,14 @@ private fun CurrentWeatherCard(modifier: Modifier = Modifier) {
             )
             Spacer(modifier = Modifier.height(3.dp))
             Text(
-                text = "San Francisco, CA",
+                text = location,
                 style = ForecastTitle,
                 color = ForecastNavy
             )
             Spacer(modifier = Modifier.height(11.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "68\u00B0",
+                    text = "${temp}\u00B0",
                     style = TextStyle(
                         fontFamily = FontFamily.SansSerif,
                         fontSize = 48.sp,
@@ -147,13 +183,13 @@ private fun CurrentWeatherCard(modifier: Modifier = Modifier) {
                 Spacer(modifier = Modifier.width(25.dp))
                 Column {
                     Text(
-                        text = "Partly Cloudy",
+                        text = condition,
                         style = ForecastBody.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium),
                         color = ForecastText
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = "H 72\u00B0 L 56\u00B0",
+                        text = "H $high\u00B0 L $low\u00B0",
                         style = ForecastBody.copy(fontSize = 9.sp),
                         color = ForecastMuted
                     )
@@ -164,13 +200,13 @@ private fun CurrentWeatherCard(modifier: Modifier = Modifier) {
                 WeatherMetaItem(
                     icon = WeatherIconType.Wind,
                     label = "WIND",
-                    value = "12 mph"
+                    value = "$wind km/h"
                 )
                 Spacer(modifier = Modifier.width(42.dp))
                 WeatherMetaItem(
                     icon = WeatherIconType.Humidity,
                     label = "HUMIDITY",
-                    value = "64%"
+                    value = "$humidity%"
                 )
             }
         }
@@ -206,13 +242,21 @@ private fun WeatherMetaItem(
 }
 
 @Composable
-private fun SafetyStatusCard(modifier: Modifier = Modifier) {
+private fun SafetyStatusCard(
+    isSevere: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val backgroundColor = if (isSevere) Color(0xFFD32F2F) else ForecastNavy
+    val pillColor = if (isSevere) Color(0xFFFFEBEE).copy(alpha = 0.2f) else ForecastSafePill
+    val statusText = if (isSevere) "DANGER: Severe weather detected!\nSeek shelter immediately." else "No weather alerts active for your current\narea. Travel is advised."
+    val pillText = if (isSevere) "NOT SECURE" else "SECURE ZONE"
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .height(135.dp),
         shape = RoundedCornerShape(18.dp),
-        color = ForecastNavy,
+        color = backgroundColor,
         shadowElevation = 0.dp
     ) {
         Column(
@@ -232,24 +276,24 @@ private fun SafetyStatusCard(modifier: Modifier = Modifier) {
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "No weather alerts active for your current\narea. Travel is advised.",
+                text = statusText,
                 style = ForecastBody.copy(
                     fontSize = 9.sp,
                     lineHeight = 13.sp
                 ),
-                color = ForecastStatusText,
+                color = if (isSevere) Color.White else ForecastStatusText,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(11.dp))
             Box(
                 modifier = Modifier
                     .height(19.dp)
-                    .background(ForecastSafePill, RoundedCornerShape(9.dp))
+                    .background(pillColor, RoundedCornerShape(9.dp))
                     .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "SECURE ZONE",
+                    text = pillText,
                     style = ForecastTinyLabel.copy(
                         fontSize = 8.sp,
                         letterSpacing = 1.sp,
@@ -263,20 +307,30 @@ private fun SafetyStatusCard(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ForecastListSection(modifier: Modifier = Modifier) {
+private fun ForecastListSection(
+    forecast: ForecastResponse?,
+    modifier: Modifier = Modifier
+) {
+    val dailyForecast = remember(forecast) {
+        forecast?.list?.groupBy { 
+            val cal = Calendar.getInstance().apply { timeInMillis = it.dt * 1000 }
+            cal.get(Calendar.DAY_OF_YEAR)
+        }?.values?.take(5) ?: emptyList()
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "7-Day Forecast",
+                text = "5-Day Forecast",
                 style = ForecastBody.copy(fontSize = 13.sp, fontWeight = FontWeight.ExtraBold),
                 color = ForecastNavy
             )
             Spacer(modifier = Modifier.weight(1f))
             Text(
-                text = "UPDATED 2M AGO",
+                text = "Live Forecast",
                 style = ForecastTinyLabel.copy(fontSize = 7.sp, letterSpacing = 0.5.sp),
                 color = ForecastSoftText
             )
@@ -291,13 +345,37 @@ private fun ForecastListSection(modifier: Modifier = Modifier) {
             Column(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 13.dp)
             ) {
-                ForecastDayRow("Monday", "Oct 23", WeatherIconType.Sun, "Sunny", "74\u00B0", "58\u00B0")
-                ForecastDayRow("Tuesday", "Oct 24", WeatherIconType.Cloud, "Cloudy", "71\u00B0", "60\u00B0")
-                ForecastDayRow("Wednesday", "Oct 25", WeatherIconType.Showers, "Showers", "65\u00B0", "55\u00B0")
-                ForecastDayRow("Thursday", "Oct 26", WeatherIconType.PartlyCloudy, "Pt. Cloudy", "68\u00B0", "57\u00B0")
-                ForecastDayRow("Friday", "Oct 27", WeatherIconType.Sun, "Sunny", "75\u00B0", "59\u00B0")
-                ForecastDayRow("Saturday", "Oct 28", WeatherIconType.Sun, "Sunny", "78\u00B0", "62\u00B0")
-                ForecastDayRow("Sunday", "Oct 29", WeatherIconType.Sun, "Sunny", "76\u00B0", "61\u00B0", isLast = true)
+                if (dailyForecast.isEmpty()) {
+                    repeat(5) { i ->
+                        ForecastDayRow("--", "--", WeatherIconType.Cloud, "--", "--", "--", isLast = i == 4)
+                    }
+                } else {
+                    dailyForecast.forEachIndexed { index, dayItems ->
+                        val firstItem = dayItems.first()
+                        val cal = Calendar.getInstance().apply { timeInMillis = firstItem.dt * 1000 }
+                        val dayName = SimpleDateFormat("EEEE", Locale.getDefault()).format(cal.time)
+                        val dateText = SimpleDateFormat("MMM dd", Locale.getDefault()).format(cal.time)
+                        
+                        val maxTemp = dayItems.maxOf { it.main.tempMax }.toInt()
+                        val minTemp = dayItems.minOf { it.main.tempMin }.toInt()
+                        val condition = firstItem.weather.firstOrNull()?.main ?: "Cloudy"
+
+                        ForecastDayRow(
+                            day = dayName,
+                            date = dateText,
+                            icon = when(condition) {
+                                "Clear" -> WeatherIconType.Sun
+                                "Rain" -> WeatherIconType.Showers
+                                "Clouds" -> WeatherIconType.Cloud
+                                else -> WeatherIconType.PartlyCloudy
+                            },
+                            condition = condition,
+                            high = "$maxTemp\u00B0",
+                            low = "$minTemp\u00B0",
+                            isLast = index == dailyForecast.size - 1
+                        )
+                    }
+                }
             }
         }
     }
@@ -435,8 +513,6 @@ private fun ForecastBottomBar(
     modifier: Modifier = Modifier,
     onWeatherClick: () -> Unit = {},
     onForecastClick: () -> Unit = {},
-    onSafetyClick: () -> Unit = {},
-    onSettingsClick: () -> Unit = {}
 ) {
     Surface(
         modifier = modifier
@@ -455,8 +531,6 @@ private fun ForecastBottomBar(
         ) {
             BottomNavItem(WeatherIconType.Cloud, "Weather", false, onClick = onWeatherClick)
             BottomNavItem(WeatherIconType.Forecast, "Forecast", true, onClick = onForecastClick)
-            BottomNavItem(WeatherIconType.Shield, "Safety", false, onClick = onSafetyClick)
-            BottomNavItem(WeatherIconType.Settings, "Settings", false, onClick = onSettingsClick)
         }
     }
 }
@@ -476,8 +550,8 @@ private fun BottomNavItem(
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        WeatherIcon(type = icon, modifier = Modifier.size(15.dp), tint = color)
-        Spacer(modifier = Modifier.height(5.dp))
+        WeatherIcon(type = icon, modifier = Modifier.size(20.dp), tint = color)
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = label,
             style = ForecastBody.copy(fontSize = 8.sp, fontWeight = FontWeight.Medium),

@@ -1,0 +1,29 @@
+\babel@toc {french}{}\relax 
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {2.1}{\ignorespaces Diagramme de cas d'utilisation du système AMAN-AI}}{4}{figure.caption.4}%
+\contentsline {figure}{\numberline {2.2}{\ignorespaces Diagramme de séquence complet (détection → escalade → routage multi-canal)}}{5}{figure.caption.5}%
+\contentsline {figure}{\numberline {2.3}{\ignorespaces Diagramme de classes du client Android (ViewModel, Service, Providers)}}{5}{figure.caption.6}%
+\contentsline {figure}{\numberline {2.4}{\ignorespaces Automate à états finis du processus d'urgence (IDLE, ESCALATING, TRIGGERED, SUCCESS)}}{6}{figure.caption.7}%
+\contentsline {figure}{\numberline {2.5}{\ignorespaces Diagramme d'activité de la synchronisation hors-ligne (exponential backoff)}}{7}{figure.caption.8}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsline {figure}{\numberline {7.1}{\ignorespaces Écran de camouflage factice (Interface Météo)}}{15}{figure.caption.11}%
+\contentsline {figure}{\numberline {7.2}{\ignorespaces Écran de saisie du code PIN secret}}{16}{figure.caption.12}%
+\contentsline {figure}{\numberline {7.3}{\ignorespaces Tableau de bord principal de sécurité}}{17}{figure.caption.13}%
+\contentsline {figure}{\numberline {7.4}{\ignorespaces Écran d'état des capteurs et radar acoustique}}{18}{figure.caption.14}%
+\contentsline {figure}{\numberline {7.5}{\ignorespaces Écran de réglage de la sensibilité des modèles d'IA}}{19}{figure.caption.15}%
+\contentsline {figure}{\numberline {7.6}{\ignorespaces Écran de compte à rebours avant transmission de l'alerte}}{20}{figure.caption.16}%
+\contentsline {figure}{\numberline {7.7}{\ignorespaces Écran de l'historique opérationnel des alertes}}{21}{figure.caption.17}%
+\contentsline {figure}{\numberline {7.8}{\ignorespaces Écran des paramètres généraux de sécurité}}{22}{figure.caption.18}%
+\contentsline {figure}{\numberline {7.9}{\ignorespaces Écran de synchronisation de la montre connectée}}{23}{figure.caption.19}%
+\contentsline {figure}{\numberline {7.10}{\ignorespaces Écran de supervision et de synchronisation des dispositifs IoT}}{24}{figure.caption.20}%
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\addvspace {10\p@ }
+\contentsfinish 

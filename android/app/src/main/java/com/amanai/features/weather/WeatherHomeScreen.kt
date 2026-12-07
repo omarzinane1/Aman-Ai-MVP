@@ -1,7 +1,8 @@
-package com.amanai.features.fake_weather
+package com.amanai.features.weather
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,16 +41,41 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amanai.app.theme.AmanAiTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.amanai.data.GlobalWeatherState
+import com.amanai.network.WeatherResponse
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import com.amanai.network.WeatherWorker
+import com.amanai.network.ForecastResponse
+import java.util.Calendar
+
 
 @Composable
 fun WeatherHomeScreen(
     modifier: Modifier = Modifier,
     onWeatherClick: () -> Unit = {},
     onForecastClick: () -> Unit = {},
-    onSafetyClick: () -> Unit = {},
-    onSettingsClick: () -> Unit = {}
+    onLogoLongClick: () -> Unit = {}
 ) {
+    val weatherState by GlobalWeatherState.currentWeather.collectAsStateWithLifecycle()
+    val forecastState by GlobalWeatherState.forecast.collectAsStateWithLifecycle()
+    val isSevere by GlobalWeatherState.isSevereWeather.collectAsStateWithLifecycle()
+    
+    val context = LocalContext.current
+    LaunchedEffect(weatherState) {
+        if (weatherState == null) {
+            val request = OneTimeWorkRequestBuilder<WeatherWorker>().build()
+            WorkManager.getInstance(context).enqueue(request)
+        }
+    }
+
     Box(
+
         modifier = modifier
             .fillMaxSize()
             .background(HomeBackground)
@@ -62,13 +88,23 @@ fun WeatherHomeScreen(
                 .padding(horizontal = 20.dp)
                 .padding(top = 23.dp, bottom = 89.dp)
         ) {
-            WeatherHomeHeader()
+            WeatherHomeHeader(
+                locationName = weatherState?.name ?: "Detecting...",
+                onLogoLongClick = onLogoLongClick
+            )
+            
+            if (isSevere) {
+                Spacer(modifier = Modifier.height(16.dp))
+                SevereWeatherBanner()
+            }
+
             Spacer(modifier = Modifier.height(24.dp))
-            CurrentConditionsHero()
+            CurrentConditionsHero(weatherState)
             Spacer(modifier = Modifier.height(23.dp))
-            HourlyForecastSection()
+
+            HourlyForecastSection(forecastState)
             Spacer(modifier = Modifier.height(19.dp))
-            HomeMetricRow()
+            HomeMetricRow(weatherState)
             Spacer(modifier = Modifier.height(13.dp))
             PrecipitationCard()
             Spacer(modifier = Modifier.height(13.dp))
@@ -78,22 +114,33 @@ fun WeatherHomeScreen(
         WeatherHomeBottomBar(
             modifier = Modifier.align(Alignment.BottomCenter),
             onWeatherClick = onWeatherClick,
-            onForecastClick = onForecastClick,
-            onSafetyClick = onSafetyClick,
-            onSettingsClick = onSettingsClick
+            onForecastClick = onForecastClick
         )
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun WeatherHomeHeader(modifier: Modifier = Modifier) {
+private fun WeatherHomeHeader(
+    locationName: String,
+    modifier: Modifier = Modifier,
+    onLogoLongClick: () -> Unit = {}
+) {
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(30.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        HomeCloudLogo(modifier = Modifier.size(width = 17.dp, height = 12.dp))
+        HomeCloudLogo(
+            modifier = Modifier
+                .size(width = 17.dp, height = 12.dp)
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = onLogoLongClick
+                )
+        )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
             text = "AMAN-AI",
@@ -116,7 +163,7 @@ private fun WeatherHomeHeader(modifier: Modifier = Modifier) {
                 color = HomeSoftText
             )
             Text(
-                text = "London",
+                text = locationName,
                 style = HomeBody.copy(
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
@@ -124,6 +171,7 @@ private fun WeatherHomeHeader(modifier: Modifier = Modifier) {
                 ),
                 color = HomeNavy
             )
+
         }
         Spacer(modifier = Modifier.width(16.dp))
         HomeAvatar()
@@ -131,8 +179,16 @@ private fun WeatherHomeHeader(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CurrentConditionsHero(modifier: Modifier = Modifier) {
+private fun CurrentConditionsHero(
+    weather: WeatherResponse?,
+    modifier: Modifier = Modifier
+) {
+    val temp = weather?.main?.temp?.toInt()?.toString() ?: "--"
+    val condition = weather?.weather?.firstOrNull()?.main ?: "Loading"
+    val humidity = weather?.main?.humidity?.toString() ?: "--"
+    val wind = weather?.wind?.speed?.toString() ?: "--"
     Column(
+
         modifier = modifier
             .fillMaxWidth()
             .height(173.dp),
@@ -142,7 +198,7 @@ private fun CurrentConditionsHero(modifier: Modifier = Modifier) {
         PartlyCloudyIcon(modifier = Modifier.size(width = 63.dp, height = 45.dp))
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "22\u00B0C",
+            text = "${temp}\u00B0C",
             style = TextStyle(
                 fontFamily = FontFamily.SansSerif,
                 fontSize = 53.sp,
@@ -154,16 +210,17 @@ private fun CurrentConditionsHero(modifier: Modifier = Modifier) {
         )
         Spacer(modifier = Modifier.height(3.dp))
         Text(
-            text = "Partly Cloudy",
+            text = condition,
             style = HomeBody.copy(fontSize = 21.sp, lineHeight = 24.sp),
             color = HomeText
         )
         Spacer(modifier = Modifier.height(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MiniWeatherStat(icon = HomeIconType.Humidity, text = "42% Humidity")
+            MiniWeatherStat(icon = HomeIconType.Humidity, text = "$humidity% Humidity")
             Spacer(modifier = Modifier.width(21.dp))
-            MiniWeatherStat(icon = HomeIconType.Wind, text = "12 km/h Wind")
+            MiniWeatherStat(icon = HomeIconType.Wind, text = "$wind km/h Wind")
         }
+
     }
 }
 
@@ -185,7 +242,12 @@ private fun MiniWeatherStat(
 }
 
 @Composable
-private fun HourlyForecastSection(modifier: Modifier = Modifier) {
+private fun HourlyForecastSection(
+    forecast: ForecastResponse?,
+    modifier: Modifier = Modifier
+) {
+    val items = forecast?.list?.take(8) ?: emptyList()
+
     Column(modifier = modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -213,34 +275,36 @@ private fun HourlyForecastSection(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            HourlyWeatherCard(
-                modifier = Modifier.weight(1f),
-                time = "Now",
-                temperature = "22\u00B0",
-                icon = HomeIconType.Cloud,
-                selected = false
-            )
-            HourlyWeatherCard(
-                modifier = Modifier.weight(1f),
-                time = "14:00",
-                temperature = "24\u00B0",
-                icon = HomeIconType.Sun,
-                selected = true
-            )
-            HourlyWeatherCard(
-                modifier = Modifier.weight(1f),
-                time = "15:00",
-                temperature = "25\u00B0",
-                icon = HomeIconType.Sun,
-                selected = false
-            )
-            HourlyWeatherCard(
-                modifier = Modifier.weight(1f),
-                time = "16:00",
-                temperature = "23\u00B0",
-                icon = HomeIconType.PartlyCloudy,
-                selected = false
-            )
+            if (items.isEmpty()) {
+                repeat(4) { i ->
+                    HourlyWeatherCard(
+                        modifier = Modifier.weight(1f),
+                        time = "--:--",
+                        temperature = "--",
+                        icon = HomeIconType.Cloud,
+                        selected = i == 0
+                    )
+                }
+            } else {
+                items.take(4).forEachIndexed { index, item ->
+                    val cal = Calendar.getInstance().apply { timeInMillis = item.dt * 1000 }
+                    val hour = cal.get(Calendar.HOUR_OF_DAY)
+                    val timeLabel = if (index == 0) "Now" else String.format("%02d:00", hour)
+                    
+                    HourlyWeatherCard(
+                        modifier = Modifier.weight(1f),
+                        time = timeLabel,
+                        temperature = "${item.main.temp.toInt()}\u00B0",
+                        icon = when(item.weather.firstOrNull()?.main) {
+                            "Clear" -> HomeIconType.Sun
+                            "Rain" -> HomeIconType.Precipitation
+                            "Clouds" -> HomeIconType.Cloud
+                            else -> HomeIconType.PartlyCloudy
+                        },
+                        selected = index == 1
+                    )
+                }
+            }
         }
     }
 }
@@ -292,7 +356,10 @@ private fun HourlyWeatherCard(
 }
 
 @Composable
-private fun HomeMetricRow(modifier: Modifier = Modifier) {
+private fun HomeMetricRow(
+    weather: WeatherResponse?,
+    modifier: Modifier = Modifier
+) {
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(13.dp)
@@ -300,16 +367,16 @@ private fun HomeMetricRow(modifier: Modifier = Modifier) {
         HomeMetricCard(
             modifier = Modifier.weight(1f),
             icon = HomeIconType.Uv,
-            label = "UV INDEX",
-            value = "4 Moderate",
+            label = "PRESSURE",
+            value = "${weather?.main?.pressure ?: "--"} hPa",
             bottomLine = true
         )
         HomeMetricCard(
             modifier = Modifier.weight(1f),
             icon = HomeIconType.Sunrise,
-            label = "SUNRISE",
-            value = "06:12 AM",
-            helper = "Sunset: 08:04 PM"
+            label = "TEMP RANGE",
+            value = "${weather?.main?.tempMin?.toInt() ?: "--"}\u00B0 - ${weather?.main?.tempMax?.toInt() ?: "--"}\u00B0",
+            helper = "Feel like: ${weather?.main?.temp?.toInt() ?: "--"}\u00B0C"
         )
     }
 }
@@ -483,9 +550,7 @@ private fun AirQualityCard(modifier: Modifier = Modifier) {
 private fun WeatherHomeBottomBar(
     modifier: Modifier = Modifier,
     onWeatherClick: () -> Unit = {},
-    onForecastClick: () -> Unit = {},
-    onSafetyClick: () -> Unit = {},
-    onSettingsClick: () -> Unit = {}
+    onForecastClick: () -> Unit = {}
 ) {
     Surface(
         modifier = modifier
@@ -504,8 +569,6 @@ private fun WeatherHomeBottomBar(
         ) {
             HomeBottomItem(HomeIconType.Cloud, "Weather", selected = true, onClick = onWeatherClick)
             HomeBottomItem(HomeIconType.Forecast, "Forecast", selected = false, onClick = onForecastClick)
-            HomeBottomItem(HomeIconType.Shield, "Safety", selected = false, onClick = onSafetyClick)
-            HomeBottomItem(HomeIconType.Settings, "Settings", selected = false, onClick = onSettingsClick)
         }
     }
 }
@@ -568,6 +631,25 @@ private fun HomeAvatar(modifier: Modifier = Modifier) {
             topLeft = Offset(size.width * 0.25f, size.height * 0.57f),
             size = Size(size.width * 0.50f, size.height * 0.27f)
         )
+    }
+}
+
+@Composable
+private fun ShieldIcon(
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White
+) {
+    Canvas(modifier = modifier) {
+        val path = Path().apply {
+            moveTo(size.width * 0.50f, size.height * 0.08f)
+            lineTo(size.width * 0.78f, size.height * 0.20f)
+            lineTo(size.width * 0.72f, size.height * 0.58f)
+            quadraticBezierTo(size.width * 0.66f, size.height * 0.79f, size.width * 0.50f, size.height * 0.93f)
+            quadraticBezierTo(size.width * 0.34f, size.height * 0.79f, size.width * 0.28f, size.height * 0.58f)
+            lineTo(size.width * 0.22f, size.height * 0.20f)
+            close()
+        }
+        drawPath(path = path, color = tint)
     }
 }
 
@@ -745,6 +827,28 @@ private fun HomeIcon(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SevereWeatherBanner(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = Color(0xFFD32F2F),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ShieldIcon(modifier = Modifier.size(20.dp), tint = Color.White)
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = "SEVERE WEATHER ALERT: STAY INDOORS",
+                style = HomeBody.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                color = Color.White
+            )
         }
     }
 }

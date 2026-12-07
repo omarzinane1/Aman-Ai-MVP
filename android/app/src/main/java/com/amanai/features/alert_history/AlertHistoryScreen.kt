@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -44,6 +45,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amanai.app.theme.AmanAiTheme
 
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+
 @Composable
 fun AlertHistoryScreen(
     modifier: Modifier = Modifier,
@@ -52,6 +57,17 @@ fun AlertHistoryScreen(
     onSafetyClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {}
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferenceManager = remember { com.amanai.data.local.PreferenceManager(context) }
+    val viewModel: AlertHistoryViewModel = viewModel(
+        factory = object : androidx.lifecycle.ViewModelProvider.Factory {
+            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {
+                return AlertHistoryViewModel(preferenceManager) as T
+            }
+        }
+    )
+    
+    val uiState by viewModel.uiState.collectAsState()
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -88,7 +104,7 @@ fun AlertHistoryScreen(
                     color = Color.White
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                EventsPill()
+                EventsPill(count = uiState.totalEvents)
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -101,66 +117,28 @@ fun AlertHistoryScreen(
                 color = AlertHistoryBody
             )
             Spacer(modifier = Modifier.height(16.dp))
-            FilterRow()
+            FilterRow(
+                selectedCategory = uiState.selectedCategory,
+                onCategorySelected = { viewModel.setCategory(it) }
+            )
             Spacer(modifier = Modifier.height(14.dp))
             DividerLine()
             Spacer(modifier = Modifier.height(10.dp))
-            SectionLabel("TODAY")
-            Spacer(modifier = Modifier.height(10.dp))
-            HistoryEventCard(
-                iconType = HistoryEventIcon.Burst,
-                iconBackground = AlertHistorySoftPink,
-                iconTint = AlertHistoryCritical,
-                title = "Unauthorized\nEntry Attempt",
-                time = "14:22\nPM",
-                subtitle = "Back Entrance - Zone 04,\nAutomated lockdown\ninitiated.",
-                background = AlertHistoryCardOne,
-                badges = listOf(
-                    EventBadge("CRITICAL", AlertHistoryCriticalBadge, Color.White),
-                    EventBadge("LOCKED", AlertHistoryMutedBadge, AlertHistoryMutedBadgeText)
-                )
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            HistoryEventCard(
-                iconType = HistoryEventIcon.Motion,
-                iconBackground = AlertHistorySoftLavender,
-                iconTint = AlertHistoryIconLavender,
-                title = "Motion Alert -\nCanceled",
-                time = "12:05\nPM",
-                subtitle = "Living Room, identified as\nDomestic Pet (Max).",
-                background = AlertHistoryCardTwo,
-                badges = listOf(
-                    EventBadge("RESOLVED", AlertHistoryResolvedBadge, AlertHistoryResolvedText)
-                )
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            SectionLabel("YESTERDAY")
-            Spacer(modifier = Modifier.height(10.dp))
-            HistoryEventCard(
-                iconType = HistoryEventIcon.Node,
-                iconBackground = AlertHistorySoftIndigo,
-                iconTint = AlertHistoryIconIndigo,
-                title = "System\nOptimization",
-                time = "21:40\nPM",
-                subtitle = "Internal database sync\ncompleted. Security patches\napplied.",
-                background = AlertHistoryCardThree,
-                badges = listOf(
-                    EventBadge("AUTO-UPDATE", AlertHistoryAutoBadge, AlertHistoryAutoText)
-                )
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            HistoryEventCard(
-                iconType = HistoryEventIcon.Warning,
-                iconBackground = AlertHistorySoftWarning,
-                iconTint = AlertHistoryWarning,
-                title = "Perimeter Breach\nDetected",
-                time = "18:15\nPM",
-                subtitle = "Fence Line North. Motion\ndetected near gateway.",
-                background = AlertHistoryCardFour,
-                badges = listOf(
-                    EventBadge("WARNING", AlertHistoryWarningBadge, Color.White)
-                )
-            )
+
+            val groupedEvents = uiState.filteredEvents.groupBy { it.section }
+            
+            val sections = listOf("TODAY", "YESTERDAY", "OLDER")
+            sections.forEach { section ->
+                val events = groupedEvents[section]
+                if (!events.isNullOrEmpty()) {
+                    SectionLabel(section)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    events.forEach { event ->
+                        HistoryEventCard(event = event)
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = "Security Insights",
@@ -172,9 +150,13 @@ fun AlertHistoryScreen(
                 color = Color.White
             )
             Spacer(modifier = Modifier.height(10.dp))
-            InsightsChartCard()
+            InsightsChartCard(
+                rating = uiState.safetyRating,
+                audioHistory = uiState.audioHistory,
+                motionHistory = uiState.motionHistory
+            )
             Spacer(modifier = Modifier.height(12.dp))
-            SystemsReadyCard()
+            SystemsReadyCard(isOperational = uiState.isSystemOperational)
             Spacer(modifier = Modifier.height(12.dp))
         }
 
@@ -221,7 +203,7 @@ private fun HistoryHeader(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun EventsPill() {
+private fun EventsPill(count: Int) {
     Box(
         modifier = Modifier
             .height(16.dp)
@@ -230,7 +212,7 @@ private fun EventsPill() {
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "32 Events",
+            text = "$count Events",
             style = HistoryBodyStyle.copy(
                 fontSize = 6.sp,
                 lineHeight = 8.sp,
@@ -242,26 +224,33 @@ private fun EventsPill() {
 }
 
 @Composable
-private fun FilterRow() {
-    Row(
+private fun FilterRow(
+    selectedCategory: AlertCategory,
+    onCategorySelected: (AlertCategory) -> Unit
+) {
+    androidx.compose.foundation.lazy.LazyRow(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        FilterChip("All Alerts", selected = true)
-        FilterChip("Motion", selected = false)
-        FilterChip("Security", selected = false)
-    }
-    Spacer(modifier = Modifier.height(8.dp))
-    Row {
-        FilterChip("System", selected = false)
+        item { FilterChip("All", selected = selectedCategory == AlertCategory.ALL, onClick = { onCategorySelected(AlertCategory.ALL) }) }
+        item { FilterChip("Panic", selected = selectedCategory == AlertCategory.PANIC, onClick = { onCategorySelected(AlertCategory.PANIC) }) }
+        item { FilterChip("Reçues", selected = selectedCategory == AlertCategory.DELIVERED, onClick = { onCategorySelected(AlertCategory.DELIVERED) }) }
+        item { FilterChip("SMS Invit", selected = selectedCategory == AlertCategory.SMS_SENT, onClick = { onCategorySelected(AlertCategory.SMS_SENT) }) }
+        item { FilterChip("En attente", selected = selectedCategory == AlertCategory.OFFLINE_PENDING, onClick = { onCategorySelected(AlertCategory.OFFLINE_PENDING) }) }
+        item { FilterChip("Sans Token", selected = selectedCategory == AlertCategory.NO_TOKEN, onClick = { onCategorySelected(AlertCategory.NO_TOKEN) }) }
+        item { FilterChip("Sent", selected = selectedCategory == AlertCategory.SENT, onClick = { onCategorySelected(AlertCategory.SENT) }) }
+        item { FilterChip("Canceled", selected = selectedCategory == AlertCategory.CANCELED, onClick = { onCategorySelected(AlertCategory.CANCELED) }) }
+        item { FilterChip("Failed", selected = selectedCategory == AlertCategory.FAILED, onClick = { onCategorySelected(AlertCategory.FAILED) }) }
     }
 }
 
 @Composable
-private fun FilterChip(label: String, selected: Boolean) {
+private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = if (selected) Color.White else AlertHistoryFilterBg,
-        shadowElevation = 0.dp
+        shadowElevation = 0.dp,
+        modifier = Modifier.clickable(onClick = onClick)
     ) {
         Box(
             modifier = Modifier
@@ -308,17 +297,64 @@ private fun SectionLabel(text: String) {
 
 @Composable
 private fun HistoryEventCard(
-    iconType: HistoryEventIcon,
-    iconBackground: Color,
-    iconTint: Color,
-    title: String,
-    time: String,
-    subtitle: String,
-    background: Color,
-    badges: List<EventBadge>
+    event: AlertEvent,
+    onClick: () -> Unit = {}
 ) {
+    val iconType = when (event.severity) {
+        AlertSeverity.CRITICAL -> HistoryEventIcon.Burst
+        AlertSeverity.WARNING -> HistoryEventIcon.Warning
+        AlertSeverity.AUTO_UPDATE -> HistoryEventIcon.Node
+        else -> HistoryEventIcon.Motion
+    }
+    
+    val iconBackground = when (event.severity) {
+        AlertSeverity.CRITICAL -> AlertHistorySoftPink
+        AlertSeverity.WARNING -> AlertHistorySoftWarning
+        AlertSeverity.AUTO_UPDATE -> AlertHistorySoftIndigo
+        AlertSeverity.RESOLVED -> AlertHistorySoftLavender
+        AlertSeverity.LOCKED -> AlertHistorySoftPink
+    }
+    
+    val iconTint = when (event.severity) {
+        AlertSeverity.CRITICAL -> AlertHistoryCritical
+        AlertSeverity.WARNING -> AlertHistoryWarning
+        AlertSeverity.AUTO_UPDATE -> AlertHistoryIconIndigo
+        AlertSeverity.RESOLVED -> AlertHistoryIconLavender
+        AlertSeverity.LOCKED -> AlertHistoryCritical
+    }
+
+    val background = when (kotlin.math.abs(event.id.hashCode()) % 4) {
+        0 -> AlertHistoryCardOne
+        1 -> AlertHistoryCardTwo
+        2 -> AlertHistoryCardThree
+        else -> AlertHistoryCardFour
+    }
+
+    val badges = mutableListOf<EventBadge>()
+    when (event.severity) {
+        AlertSeverity.CRITICAL -> badges.add(EventBadge("CRITICAL", AlertHistoryCriticalBadge, Color.White))
+        AlertSeverity.WARNING -> badges.add(EventBadge("WARNING", AlertHistoryWarningBadge, Color.White))
+        AlertSeverity.RESOLVED -> badges.add(EventBadge("RESOLVED", AlertHistoryResolvedBadge, AlertHistoryResolvedText))
+        AlertSeverity.AUTO_UPDATE -> badges.add(EventBadge("AUTO-UPDATE", AlertHistoryAutoBadge, AlertHistoryAutoText))
+        AlertSeverity.LOCKED -> {
+            badges.add(EventBadge("CRITICAL", AlertHistoryCriticalBadge, Color.White))
+            badges.add(EventBadge("LOCKED", AlertHistoryMutedBadge, AlertHistoryMutedBadgeText))
+        }
+    }
+    
+    when (event.category) {
+        AlertCategory.DELIVERED -> badges.add(EventBadge("REÇU", Color(0xFFC8E6C9), Color(0xFF2E7D32)))
+        AlertCategory.SMS_SENT -> badges.add(EventBadge("SMS INVIT", Color(0xFFCFD8DC), Color(0xFF37474F)))
+        AlertCategory.NO_TOKEN -> badges.add(EventBadge("HORS LIGNE", Color(0xFFFFE0B2), Color(0xFFEF6C00)))
+        else -> {}
+    }
+
+    if (event.isOfflinePending) {
+        badges.add(EventBadge("⏳ EN ATTENTE SYNC", Color(0xFFFFF3E0), Color(0xFFE65100)))
+    }
+
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(20.dp),
         color = background,
         shadowElevation = 0.dp
@@ -351,7 +387,7 @@ private fun HistoryEventCard(
                     verticalAlignment = Alignment.Top
                 ) {
                     Text(
-                        text = title,
+                        text = event.title,
                         style = HistoryBodyStyle.copy(
                             fontSize = 11.sp,
                             lineHeight = 13.sp,
@@ -361,7 +397,7 @@ private fun HistoryEventCard(
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
-                        text = time,
+                        text = event.time,
                         style = HistoryBodyStyle.copy(
                             fontSize = 6.sp,
                             lineHeight = 8.sp,
@@ -373,7 +409,7 @@ private fun HistoryEventCard(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = subtitle,
+                    text = event.subtitle,
                     style = HistoryBodyStyle.copy(
                         fontSize = 7.sp,
                         lineHeight = 10.sp,
@@ -424,7 +460,11 @@ private fun EventBadgeView(badge: EventBadge) {
 }
 
 @Composable
-private fun InsightsChartCard() {
+private fun InsightsChartCard(
+    rating: String,
+    audioHistory: List<Float>,
+    motionHistory: List<Float>
+) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -441,7 +481,7 @@ private fun InsightsChartCard() {
                     .fillMaxSize()
                     .padding(8.dp)
             ) {
-                drawInsightWaves()
+                drawInsightWaves(audioHistory, motionHistory)
             }
             Column(
                 modifier = Modifier
@@ -449,7 +489,7 @@ private fun InsightsChartCard() {
                     .padding(start = 14.dp, bottom = 14.dp)
             ) {
                 Text(
-                    text = "98.2%",
+                    text = rating,
                     style = HistoryBodyStyle.copy(
                         fontSize = 22.sp,
                         lineHeight = 24.sp,
@@ -472,59 +512,89 @@ private fun InsightsChartCard() {
     }
 }
 
-private fun DrawScope.drawInsightWaves() {
-    val waveOne = Path().apply {
-        moveTo(size.width * 0.00f, size.height * 0.68f)
-        cubicTo(
-            size.width * 0.22f, size.height * 0.48f,
-            size.width * 0.34f, size.height * 0.78f,
-            size.width * 0.52f, size.height * 0.56f
+private fun DrawScope.drawInsightWaves(
+    audioHistory: List<Float>,
+    motionHistory: List<Float>
+) {
+    if (audioHistory.isEmpty() && motionHistory.isEmpty()) {
+        // Fallback to static waves if no history
+        val waveOne = Path().apply {
+            moveTo(size.width * 0.00f, size.height * 0.68f)
+            cubicTo(
+                size.width * 0.22f, size.height * 0.48f,
+                size.width * 0.34f, size.height * 0.78f,
+                size.width * 0.52f, size.height * 0.56f
+            )
+            cubicTo(
+                size.width * 0.66f, size.height * 0.40f,
+                size.width * 0.82f, size.height * 0.62f,
+                size.width, size.height * 0.28f
+            )
+            lineTo(size.width, size.height)
+            lineTo(0f, size.height)
+            close()
+        }
+        drawPath(
+            path = waveOne,
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    AlertHistoryWaveStart,
+                    AlertHistoryWaveMid,
+                    AlertHistoryWaveEnd
+                )
+            )
         )
-        cubicTo(
-            size.width * 0.66f, size.height * 0.40f,
-            size.width * 0.82f, size.height * 0.62f,
-            size.width, size.height * 0.28f
-        )
+        return
+    }
+
+    // Draw real history as waves
+    val combined = audioHistory.zip(motionHistory) { a, m -> (a + m) / 2f }
+    if (combined.size < 2) return
+
+    val path = Path()
+    val stepX = size.width / (combined.size - 1)
+    
+    path.moveTo(0f, size.height * (1f - combined[0].coerceIn(0f, 1f) * 0.5f - 0.2f))
+    
+    combined.forEachIndexed { index, score ->
+        if (index > 0) {
+            val x = index * stepX
+            val y = size.height * (1f - score.coerceIn(0f, 1f) * 0.5f - 0.2f)
+            path.lineTo(x, y)
+        }
+    }
+    
+    // For the fill
+    val fillPath = Path().apply {
+        addPath(path)
         lineTo(size.width, size.height)
         lineTo(0f, size.height)
         close()
     }
+
     drawPath(
-        path = waveOne,
-        brush = Brush.linearGradient(
+        path = fillPath,
+        brush = Brush.verticalGradient(
             colors = listOf(
-                AlertHistoryWaveStart,
-                AlertHistoryWaveMid,
-                AlertHistoryWaveEnd
+                AlertHistoryWaveStart.copy(alpha = 0.6f),
+                AlertHistoryWaveEnd.copy(alpha = 0.1f)
             )
         )
     )
-    val strokePath = Path().apply {
-        moveTo(size.width * 0.04f, size.height * 0.60f)
-        cubicTo(
-            size.width * 0.24f, size.height * 0.44f,
-            size.width * 0.40f, size.height * 0.74f,
-            size.width * 0.56f, size.height * 0.50f
-        )
-        cubicTo(
-            size.width * 0.70f, size.height * 0.30f,
-            size.width * 0.84f, size.height * 0.52f,
-            size.width * 0.98f, size.height * 0.20f
-        )
-    }
+
     drawPath(
-        path = strokePath,
+        path = path,
         color = AlertHistoryWaveStroke,
         style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
     )
 }
 
 @Composable
-private fun SystemsReadyCard() {
+private fun SystemsReadyCard(isOperational: Boolean) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = AlertHistorySystemCard,
+        color = if (isOperational) AlertHistorySystemCard else AlertHistorySoftPink.copy(alpha = 0.2f),
         shadowElevation = 0.dp
     ) {
         Row(
@@ -541,18 +611,19 @@ private fun SystemsReadyCard() {
             ) {
                 ShieldIcon(
                     modifier = Modifier.size(10.dp),
-                    tint = AlertHistorySystemIcon
+                    tint = if (isOperational) AlertHistorySystemIcon else AlertHistoryCritical
                 )
             }
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = "All systems are currently operational and\nsecure.",
+                text = if (isOperational) "All systems are currently operational and\nsecure."
+                       else "System service is currently offline.\nSafety monitoring is disabled.",
                 style = HistoryBodyStyle.copy(
                     fontSize = 8.sp,
                     lineHeight = 11.sp,
                     fontWeight = FontWeight.Medium
                 ),
-                color = AlertHistorySystemText
+                color = if (isOperational) AlertHistorySystemText else AlertHistoryCritical
             )
         }
     }

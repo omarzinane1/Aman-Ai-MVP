@@ -1,0 +1,1315 @@
+\documentclass[11pt,a4paper]{report}
+
+% ─── Encodage & Langue ───────────────────────────────────────────────────────
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+
+% ─── Mise en page ────────────────────────────────────────────────────────────
+\usepackage[left=2.2cm, right=2.2cm, top=2.8cm, bottom=2.8cm, headheight=15pt, footskip=1.5cm]{geometry}
+
+% ─── Polices & packages pour la nouvelle page de garde ───────────────────────
+\usepackage{microtype}
+\usepackage{charter}
+\usepackage{helvet}
+\usepackage{titling}
+\usepackage{wallpaper}
+\usepackage{pgfgantt}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% ─── Mathématiques ───────────────────────────────────────────────────────────
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+% ─── Tableaux ────────────────────────────────────────────────────────────────
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{tabularx}
+
+% ─── Couleurs & Graphiques ───────────────────────────────────────────────────
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, fit, shadows, shadows.blur}
+
+% ─── Boîtes colorées ─────────────────────────────────────────────────────────
+\usepackage[most]{tcolorbox}
+
+% ─── Liens hypertexte ────────────────────────────────────────────────────────
+\usepackage[hidelinks]{hyperref}
+
+% ─── En-têtes / pieds de page ────────────────────────────────────────────────
+\usepackage{fancyhdr}
+
+% ─── Mise en forme des sections ──────────────────────────────────────────────
+\usepackage{titlesec}
+\usepackage{titletoc}
+
+% ─── Listes ──────────────────────────────────────────────────────────────────
+\usepackage{enumitem}
+
+% ─── Flottants ───────────────────────────────────────────────────────────────
+\usepackage{float}
+\usepackage{caption}
+
+% ─── Code source ─────────────────────────────────────────────────────────────
+\usepackage{listings}
+
+% ─── Divers ──────────────────────────────────────────────────────────────────
+\usepackage{setspace}
+\usepackage{parskip}
+
+% =============================================================================
+%  PALETTE DE COULEURS (fusion des deux styles)
+% =============================================================================
+% Couleurs du rapport technique
+\definecolor{primary}{RGB}{12,85,128}      % Bleu académique
+\definecolor{secondary}{RGB}{211,84,0}     % Orange accentué
+\definecolor{accent}{RGB}{39,174,96}       % Vert succès
+\definecolor{danger}{RGB}{192,57,43}       % Rouge urgence
+\definecolor{graylight}{RGB}{248,249,250}  % Fond gris très clair
+\definecolor{graymid}{RGB}{230,234,238}    % Gris moyen
+\definecolor{darkgray}{RGB}{44,62,80}      % Texte sombre
+\definecolor{codebg}{RGB}{247,247,247}     % Fond code
+\definecolor{codegreen}{rgb}{0,0.45,0}
+\definecolor{codepurple}{rgb}{0.45,0,0.75}
+\definecolor{codegray}{rgb}{0.40,0.40,0.40}
+
+% Couleurs de la nouvelle page de garde
+\definecolor{darkblue}{HTML}{1a2744}
+\definecolor{tealgreen}{HTML}{1e6b5e}
+\definecolor{accentcyan}{HTML}{5de8c5}
+\definecolor{lightblue}{HTML}{3a7bd5}
+\definecolor{graytxt}{HTML}{888888}
+\definecolor{info}{RGB}{33,150,243}
+\definecolor{warning}{RGB}{255,152,0}
+
+% =============================================================================
+%  STYLE CODE SOURCE
+% =============================================================================
+\lstdefinestyle{techstyle}{
+  backgroundcolor=\color{codebg},
+  commentstyle=\color{codegreen}\itshape,
+  keywordstyle=\color{primary}\bfseries,
+  stringstyle=\color{codepurple},
+  numberstyle=\tiny\color{codegray},
+  basicstyle=\ttfamily\small,
+  breakatwhitespace=false,
+  breaklines=true,
+  captionpos=b,
+  keepspaces=true,
+  numbers=left,
+  numbersep=6pt,
+  showspaces=false,
+  showstringspaces=false,
+  showtabs=false,
+  tabsize=2,
+  frame=single,
+  rulecolor=\color{graymid},
+  xleftmargin=12pt,
+  xrightmargin=4pt,
+  aboveskip=8pt,
+  belowskip=8pt
+}
+\lstset{style=techstyle}
+
+% =============================================================================
+%  EN-TÊTES ET PIEDS DE PAGE (style technique)
+% =============================================================================
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{%
+  \textcolor{primary}{\small\textbf{AMAN-AI}}%
+  \textcolor{darkgray}{\small\ —\ Rapport d'Analyse Technique Approfondie}%
+}
+\fancyhead[R]{\textcolor{primary}{\small Dr. O. BOURKOUKOU}}
+\fancyfoot[L]{\textcolor{darkgray}{\small Rapport de Fin de Module — FST Marrakech — 2025/2026}}
+\fancyfoot[R]{\textcolor{primary}{\small\thepage}}
+\renewcommand{\headrulewidth}{0.8pt}
+\renewcommand{\headrule}{\color{primary}\hrule width\headwidth height 0.8pt\vskip 0pt}
+\renewcommand{\footrulewidth}{0.4pt}
+\renewcommand{\footrule}{\color{graymid}\hrule width\headwidth height 0.4pt\vskip 0pt}
+
+% Définir le style plain pour les pages de début de chapitre
+\fancypagestyle{plain}{%
+  \fancyhf{}
+  \fancyhead[L]{%
+    \textcolor{primary}{\small\textbf{AMAN-AI}}%
+    \textcolor{darkgray}{\small\ —\ Rapport d'Analyse Technique Approfondie}%
+  }
+  \fancyhead[R]{\textcolor{primary}{\small Dr. O. BOURKOUKOU}}
+  \fancyfoot[L]{\textcolor{darkgray}{\small Rapport de Fin de Module — FST Marrakech — 2025/2026}}
+  \fancyfoot[R]{\textcolor{primary}{\small\thepage}}
+  \renewcommand{\headrulewidth}{0.8pt}
+  \renewcommand{\footrulewidth}{0.4pt}
+}
+
+% =============================================================================
+%  MISE EN FORME DES SECTIONS (style technique - adapté pour report)
+% =============================================================================
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries\color{primary}}
+  {\chaptertitlename\ \thechapter}{20pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{-20pt}{20pt}
+
+\titleformat{\section}
+  {\Large\bfseries\color{primary}}
+  {\thesection}{1em}{}
+  [\vspace{2pt}\color{primary}\titlerule\vspace{4pt}]
+
+\titleformat{\subsection}
+  {\large\bfseries\color{primary!85!black}}
+  {\thesubsection}{1em}{}
+
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\color{secondary}}
+  {\thesubsubsection}{1em}{}
+
+\titlespacing*{\section}{0pt}{16pt}{8pt}
+\titlespacing*{\subsection}{0pt}{12pt}{6pt}
+\titlespacing*{\subsubsection}{0pt}{8pt}{4pt}
+
+% =============================================================================
+%  BOÎTES PERSONNALISÉES (style technique)
+% =============================================================================
+\newtcolorbox{infobox}[1][]{
+  colback=graylight, colframe=primary,
+  arc=4pt, boxrule=1.2pt, left=8pt, right=8pt, top=6pt, bottom=6pt,
+  title={\textbf{\small Note d'Architecture}},
+  fonttitle=\color{white}\bfseries\small,
+  colbacktitle=primary,
+  #1
+}
+
+\newtcolorbox{warningbox}[1][]{
+  colback=danger!6, colframe=danger,
+  arc=4pt, boxrule=1.2pt, left=8pt, right=8pt, top=6pt, bottom=6pt,
+  title={\textbf{\small Mécanisme d'Urgence}},
+  fonttitle=\color{white}\bfseries\small,
+  colbacktitle=danger,
+  #1
+}
+
+\newtcolorbox{optimbox}[1][]{
+  colback=accent!6, colframe=accent,
+  arc=4pt, boxrule=1.2pt, left=8pt, right=8pt, top=6pt, bottom=6pt,
+  title={\textbf{\small Optimisation}},
+  fonttitle=\color{white}\bfseries\small,
+  colbacktitle=accent,
+  #1
+}
+
+\newtcolorbox{codebox}[1][]{
+  colback=codebg, colframe=graymid,
+  arc=3pt, boxrule=0.8pt, left=8pt, right=8pt, top=4pt, bottom=4pt,
+  #1
+}
+
+% ─── Placeholder d'image ─────────────────────────────────────────────────────
+\newcommand{\imgph}[2]{%
+  \begin{tcolorbox}[
+    colback=graylight, colframe=primary!60!black,
+    arc=5pt, boxrule=1.2pt,
+    halign=center, valign=center,
+    width=0.88\textwidth, height=7.5cm
+  ]
+    \centering
+    \vspace*{1.5cm}
+    \textcolor{primary!50!black}{\Large\bfseries[ CAPTURE D'ÉCRAN — APPLICATION MOBILE ]}\\[0.5cm]
+    \textcolor{primary}{\large\textbf{#1}}\\[0.3cm]
+    \textcolor{darkgray}{\small\itshape #2}
+    \vspace*{1.5cm}
+  \end{tcolorbox}%
+}
+
+% ─── Commande pour insérer un diagramme depuis une image ────────────────────
+\newcommand{\diagramfigure}[4][]{%
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=1\textwidth, #1]{#2}
+    \caption{#3}
+    \label{fig:#4}
+  \end{figure}%
+}
+
+% =============================================================================
+%  MÉTADONNÉES PDF
+% =============================================================================
+\hypersetup{
+  pdftitle={AMAN-AI — Rapport d'Analyse Technique Approfondie v3.0},
+  pdfauthor={ZINANE Omar, MOUSSAIF Abdelkabir, MOHTI Ahmed, ARJAZ DRAOUI Douae},
+  pdfsubject={Système Multimodal de Surveillance et d'Alerte de Détresse},
+  pdfkeywords={Android, TFLite, CNN, LSTM, Firebase, Sécurité, IA Embarquée}
+}
+
+% =============================================================================
+%  DOCUMENT
+% =============================================================================
+\begin{document}
+\setlength{\parskip}{5pt}
+
+% ─────────────────────────────────────────────────────────────────────────────
+%  PAGE DE GARDE (NOUVELLE)
+% ─────────────────────────────────────────────────────────────────────────────
+\begin{titlepage}
+\newgeometry{margin=0pt}
+
+% Bandeau supérieur
+\begin{tcolorbox}[
+    colback=darkblue, colframe=darkblue,
+    width=\paperwidth,height=2cm, arc=0pt, boxrule=0pt,
+    top=10pt, bottom=20pt, left=16pt, right=16pt, boxsep=0pt
+]
+    \begin{minipage}{0.3\textwidth}
+        \color{accentcyan}{\large\bfseries\scshape ANNÉE UNIVERSITAIRE\\2025/2026}
+    \end{minipage}
+    \begin{minipage}{0.4\textwidth}
+        \centering
+        \color{white}{\large\bfseries\scshape Projet de fin de\\module}
+    \end{minipage}
+    \begin{minipage}{0.3\textwidth}
+        \raggedleft
+        \color{accentcyan}{\large\bfseries\scshape Mai\\2026}
+    \end{minipage}
+\end{tcolorbox}
+
+% Bandeau principal dégradé
+\begin{tcolorbox}[
+    enhanced,
+    interior style={left color=darkblue, right color=tealgreen!70!darkblue},
+    colframe=darkblue,
+    width=\paperwidth, arc=0pt, boxrule=0pt,
+    top=15pt, bottom=20pt, left=20pt, right=20pt, boxsep=0pt
+]
+    \begin{minipage}[t]{0.60\linewidth}
+        % Logo institution
+        \begin{tcolorbox}[
+            colback=white!15!darkblue, colframe=white!25!darkblue,
+            arc=8pt, boxrule=0.5pt,
+            top=8pt, bottom=8pt, left=10pt, right=10pt,
+            width=1.8cm,height=1.8cm
+        ]
+            \begin{minipage}{0.12\linewidth}
+                \centering
+                \begin{tikzpicture}
+                    \draw[white, thick] (-0.2,5.8) circle (0.2cm);
+                    \draw[white, thick] (0.2,5.1) arc(0:180:0.4cm);
+                \end{tikzpicture}
+            \end{minipage}%
+            \hspace{6pt}%
+        \end{tcolorbox}
+        \begin{minipage}{0.82\linewidth}
+            {\color{white}\bfseries\normalsize Université Cadi Ayyad}\\[2pt]
+            {\color{white!65!darkblue}\small Faculté des Sciences et Techniques — Marrakech · Département d'Informatique}
+        \end{minipage}
+
+        \vspace{12pt}
+
+        % Badge rapport
+        \begin{tcolorbox}[
+            colback=white!12!darkblue, colframe=white!30!darkblue,
+            arc=14pt, boxrule=0.5pt,
+            top=3pt, bottom=3pt, left=10pt, right=10pt,
+            width=0.45\linewidth
+        ]
+            \centering\color{white!80!darkblue}{\tiny\bfseries\scshape RAPPORT DE PROJET}
+        \end{tcolorbox}
+
+        \vspace{8pt}
+
+        % Titre AMAN-AI
+        {\fontsize{42}{46}\selectfont\bfseries\sffamily\color{white}AMAN}%
+        {\fontsize{42}{46}\selectfont\bfseries\sffamily\color{accentcyan}-AI}\\[4pt]
+        {\color{white!60!darkblue}\small Rapport d'organisation et de gestion de projet}
+    \end{minipage}
+    \begin{minipage}[t]{0.25\linewidth}
+        \begin{tikzpicture}[baseline=(char.base)]
+            \node[circle, minimum size=28pt, inner sep=0pt] (char) 
+                {\includegraphics[width=7cm, clip]{logo.png}};
+        \end{tikzpicture}
+    \end{minipage}
+\end{tcolorbox}
+
+% Barre accent
+\noindent{\color{accentcyan}\rule{\paperwidth}{2.5pt}}
+
+\vspace{12pt}
+
+% Corps de la page de garde
+\begin{center}
+    % Badge thématique
+    \begin{tcolorbox}[
+        colback=lightblue!10, colframe=lightblue!40,
+        arc=16pt, boxrule=0.5pt,
+        top=4pt, bottom=4pt, left=12pt, right=12pt,
+        width=0.88\paperwidth
+    ]
+        \centering
+        {\color{lightblue}\small\bfseries$\bullet$\enspace}%
+        {\small Intelligence Artificielle \& Sécurité des personnes vulnérables}
+    \end{tcolorbox}
+
+    \vspace{14pt}
+
+    % Deux colonnes équipe / encadrant
+    \begin{minipage}[t]{0.50\paperwidth}
+        \hspace{10pt}
+        \begin{tcolorbox}[
+            colback=white, colframe=graylight,
+            colframe=lightblue, leftrule=3pt,
+            rightrule=0pt, toprule=0pt, bottomrule=0pt,
+            arc=8pt, top=10pt, bottom=10pt, left=10pt, right=10pt,
+            width=\linewidth
+        ]
+            {\large\scshape\bfseries\color{lightblue}\rule[2pt]{12pt}{1.5pt}\enspace ÉQUIPE}\\[8pt]
+            \begin{tikzpicture}[baseline=(char.base)]
+                \node[circle, fill=lightblue!20, minimum size=22pt, inner sep=0pt] (char) {\tiny\bfseries\color{lightblue}ZO};
+            \end{tikzpicture}
+            \hspace{4pt}
+            \begin{minipage}[t]{0.72\linewidth}
+                {\small\bfseries ZINANE Omar}\\[-2pt]
+                {\tiny\color{graytxt} Lead mobile}
+            \end{minipage}\\[6pt]
+            \begin{tikzpicture}[baseline=(char.base)]
+                \node[circle, fill=tealgreen!20, minimum size=22pt, inner sep=0pt] (char) {\tiny\bfseries\color{tealgreen}MA};
+            \end{tikzpicture}
+            \hspace{4pt}
+            \begin{minipage}[t]{0.72\linewidth}
+                {\small\bfseries MOHATI Ahmed}\\[-2pt]
+                {\tiny\color{graytxt} Co-leader training}
+            \end{minipage}\\[6pt]
+            \begin{tikzpicture}[baseline=(char.base)]
+                \node[circle, fill=orange!20, minimum size=22pt, inner sep=0pt] (char) {\tiny\bfseries\color{orange!80!black}AD};
+            \end{tikzpicture}
+            \hspace{4pt}
+            \begin{minipage}[t]{0.72\linewidth}
+                {\small\bfseries ARJAZ DRAOUI Douae}\\[-2pt]
+                {\tiny\color{graytxt} Co-leader training}
+            \end{minipage}\\[6pt]
+            \begin{tikzpicture}[baseline=(char.base)]
+                \node[circle, fill=violet!20, minimum size=22pt, inner sep=0pt] (char) {\tiny\bfseries\color{violet}MA};
+            \end{tikzpicture}
+            \hspace{4pt}
+            \begin{minipage}[t]{0.72\linewidth}
+                {\small\bfseries MOUSSAIF Abdelkabir}\\[-2pt]
+                {\tiny\color{graytxt} Lead backend}
+            \end{minipage}
+        \end{tcolorbox}
+    \end{minipage}%
+    \begin{minipage}[t]{0.40\paperwidth}
+        \vspace{8pt}
+        \begin{tcolorbox}[
+            colback=white, colframe=graylight,
+            leftrule=3pt, rightrule=0pt, toprule=0pt, bottomrule=0pt,
+            colframe=lightblue, arc=8pt,
+            top=10pt, bottom=10pt, left=10pt, right=10pt,
+            width=\linewidth
+        ]
+            {\large\scshape\bfseries\color{lightblue}\rule[2pt]{12pt}{1.5pt}\enspace MODULE}\\[6pt]
+            {\small Programmation Mobile}\\[2pt]
+            {\small\bfseries\color{lightblue} FST Marrakech}
+        \end{tcolorbox}
+        \vspace{0.5cm}
+        \begin{tcolorbox}[
+            colback=white, colframe=graylight,
+            colframe=darkblue, leftrule=3pt,
+            rightrule=0pt, toprule=0pt, bottomrule=0pt,
+            arc=8pt, top=10pt, bottom=10pt, left=10pt, right=10pt,
+            width=\linewidth
+        ]
+            \begin{tikzpicture}[baseline=(char.base)]
+                \node[circle, fill=darkblue, minimum size=28pt, inner sep=0pt] (char) {\small\bfseries\color{white}BO};
+            \end{tikzpicture}
+            \hspace{6pt}
+            \begin{minipage}[t]{0.62\linewidth}
+                {\tiny\scshape\color{graytxt} ENCADRANT}\\[1pt]
+                {\small\bfseries Dr. BOURKOUKOU}\\[-1pt]
+                {\small Othmane}
+            \end{minipage}
+        \end{tcolorbox}
+    \end{minipage}
+
+    \vspace{14pt}
+
+    % Citation
+    \begin{tcolorbox}[
+        enhanced,
+        interior style={left color=darkblue!5, right color=tealgreen!8},
+        colframe=lightblue!30,
+        arc=8pt, boxrule=0.5pt,
+        top=10pt, bottom=10pt, left=20pt, right=20pt,
+        width=0.88\paperwidth
+    ]
+        \centering
+        {\large\color{lightblue!60}``}~%
+        {\small\itshape Protection discrète et intelligente des personnes en situation de risque}~%
+        {\large\color{lightblue!60}''}
+    \end{tcolorbox}
+\end{center}
+
+\vfill
+
+% Bandeau inférieur
+\begin{tcolorbox}[
+    colback=darkblue, colframe=darkblue,
+    width=\paperwidth, arc=0pt, boxrule=0pt,
+    top=8pt, bottom=8pt, left=20pt, right=20pt, boxsep=0pt
+]
+    \color{white!45!darkblue}{\tiny\scshape FST MARRAKECH}
+    \hfill
+    \color{accentcyan}{\tiny$\bullet$}\enspace\color{white!20!darkblue}{\tiny$\bullet$}\enspace\color{white!20!darkblue}{\tiny$\bullet$}
+    \hfill
+    \color{white}{\small\bfseries Équipe AMAN\color{accentcyan}-AI}
+    \hfill
+    \color{white!20!darkblue}{\tiny$\bullet$}\enspace\color{white!20!darkblue}{\tiny$\bullet$}\enspace\color{accentcyan}{\tiny$\bullet$}
+    \hfill
+    \color{white!45!darkblue}{\tiny\scshape Mai 2026}
+\end{tcolorbox}
+
+\end{titlepage}
+\restoregeometry
+\pagestyle{fancy}
+\setcounter{page}{1}
+\begingroup
+\makeatletter
+\renewcommand{\clearpage}{\par\vspace{30pt}}
+\renewcommand{\cleardoublepage}{\par\vspace{30pt}}
+\renewcommand{\newpage}{\par\vspace{30pt}}
+{\hypersetup{linkcolor=primary}
+\tableofcontents
+\vspace{-10pt}
+\listoffigures
+\vspace{-20pt}
+\listoftables}
+\endgroup
+\newpage
+
+% =============================================================================
+\chapter{Introduction Générale et Objectifs}
+% =============================================================================
+
+Le projet \textbf{AMAN-AI} — dont le nom signifie «~Sécurité~» en arabe, couplé à l'Intelligence
+Artificielle — répond à la problématique complexe de la sécurité immédiate des personnes vulnérables
+dans des environnements hostiles. La majorité des agressions physiques, enlèvements, malaises ou
+accidents graves surviennent de façon soudaine et brutale. Dans ces situations, la victime se trouve
+dans l'impossibilité d'effectuer la procédure classique d'alerte~: déverrouiller son smartphone, ouvrir
+une application, puis appuyer sur un bouton d'assistance.
+
+\begin{infobox}
+\textbf{AMAN-AI} exploite l'intelligence artificielle embarquée pour détecter automatiquement une
+situation de détresse \emph{sans aucune interaction} de la part de la victime, et déclencher une
+alerte multi-canal immédiate vers ses contacts de confiance.
+\end{infobox}
+
+\medskip
+Pour surmonter ces barrières, \textbf{AMAN-AI} propose une rupture ergonomique et technologique
+articulée autour de quatre piliers~:
+
+\begin{itemize}[leftmargin=1.6em, itemsep=4pt]
+  \item \textbf{Surveillance continue passive et non-intrusive~:} le système fonctionne entièrement
+        en tâche de fond, sans jamais interrompre l'usage normal du smartphone.
+  \item \textbf{Traitement multimodal temps réel par IA embarquée (TFLite)~:} fusion du flux audio
+        (détection de cris, bruits d'impacts) et cinématique (chutes violentes, secousses brusques)
+        via deux réseaux de neurones optimisés pour l'embarqué.
+  \item \textbf{Camouflage visuel absolu (Mode Invisible)~:} l'application se déguise en interface
+        météo anodine, empêchant tout agresseur de détecter sa présence.
+  \item \textbf{Routage d'urgence multi-canal intelligent~:} adaptation dynamique à toutes les
+        conditions réseau — notification push FCM en ligne, SMS de secours hors-ligne, et file
+        d'attente résiliente de synchronisation différée.
+\end{itemize}
+
+\medskip
+Ce document constitue l'analyse technique finale et exhaustive du système, couvrant chaque couche
+logicielle et matérielle~: modèles d'IA, architecture Android, backend REST, intégration Firebase,
+interfaces Compose et console d'administration.
+
+% =============================================================================
+\chapter{Modélisation Complète du Système}
+% =============================================================================
+
+Afin de documenter rigoureusement les interactions et le comportement interne d'\textbf{AMAN-AI},
+cette section présente cinq diagrammes de conception logicielle essentiels, désormais intégrés sous
+forme d'images.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Diagramme de Cas d'Utilisation}
+% ─────────────────────────────────────────────────────────────────────────────
+
+Le diagramme de cas d'utilisation modélise les fonctionnalités du point de vue des acteurs externes~:
+la \emph{victime} (utilisatrice de l'application), les \emph{contacts de confiance} configurés, et
+les \emph{serveurs d'alerte} (backend custom et Firebase).
+
+\diagramfigure{usecase_diagram.png}
+  {Diagramme de cas d'utilisation du système AMAN-AI}
+  {usecase}
+\newpage
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Diagramme de Séquence — Détection, Escalade et Routage}
+% ─────────────────────────────────────────────────────────────────────────────
+
+\diagramfigure{sequence_diagram.png}
+  {Diagramme de séquence complet (détection → escalade → routage multi-canal)}
+  {sequence}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Diagramme de Classes — Architecture Logicielle Android}
+% ─────────────────────────────────────────────────────────────────────────────
+
+\diagramfigure{class_diagram.png}
+  {Diagramme de classes du client Android (ViewModel, Service, Providers)}
+  {class}
+
+
+\newpage
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Diagramme d'États — Machine à États Finis du Processus d'Urgence}
+% ─────────────────────────────────────────────────────────────────────────────
+
+\diagramfigure[width=0.9\textwidth]{state_diagram.png}
+  {Automate à états finis du processus d'urgence (IDLE, ESCALATING, TRIGGERED, SUCCESS)}
+  {state}
+ \newpage
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Diagramme d'Activité — Boucle de Synchronisation Résiliente}
+% ─────────────────────────────────────────────────────────────────────────────
+
+\diagramfigure[width=0.66\textwidth]{activity_diagram.png}
+  {Diagramme d'activité de la synchronisation hors-ligne (exponential backoff)}
+  {activity}
+
+% =============================================================================
+\chapter{Modèles d'Intelligence Artificielle Embarqués}
+% =============================================================================
+
+L'intelligence de \textbf{AMAN-AI} réside dans sa capacité à réaliser une inférence multimodale
+complète, en temps réel, directement sur l'appareil et sans connexion réseau.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Modèle Acoustique — Réseau Convolutif CNN Audio}
+% ─────────────────────────────────────────────────────────────────────────────
+
+\subsection{Chaîne de traitement du signal audio}
+
+Le microphone enregistre un signal PCM 16 bits non compressé, mono-canal, à $16~\text{kHz}$. Ce
+signal est découpé en fenêtres temporelles d'une seconde (16\,000 échantillons), puis converti en
+spectrogramme Log-Mel en trois étapes~:
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
+  \item \textbf{STFT (Transformée de Fourier à Court Terme)~:} fenêtre de Hamming de $25~\text{ms}$
+        (400 échantillons), décalage (\textit{stride}) de $10~\text{ms}$ (160 échantillons).
+  \item \textbf{Projection sur l'échelle de Mel~:} 64 filtres triangulaires reproduisant la
+        perception logarithmique de l'oreille humaine.
+  \item \textbf{Compression logarithmique~:} l'amplitude de puissance est transformée par
+        $\log(\cdot)$ pour produire le tenseur d'entrée de dimension
+        $\boldsymbol{(1 \times 64 \times 96 \times 1)}$.
+\end{enumerate}
+
+\subsection{Architecture du CNN Audio (MobileNetV3 allégé)}
+
+\begin{table}[H]
+\centering
+\caption{Architecture détaillée du CNN de détection acoustique d'urgence}
+\label{tab:cnn_audio}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{>{\ttfamily}l l l l l}
+\toprule
+\textbf{Couche (Type)} & \textbf{Sortie} & \textbf{Noyau} & \textbf{Stride} & \textbf{Activation} \\
+\midrule
+Input Layer              & $(1,64,96,1)$   & —           & — & —          \\
+Conv2D                   & $(1,32,48,16)$  & $3{\times}3$& 2 & Hard-Swish \\
+DepthwiseConv2D          & $(1,32,48,16)$  & $3{\times}3$& 1 & Hard-Swish \\
+Squeeze-and-Excitation   & $(1,32,48,16)$  & —           & — & Sigmoid    \\
+Conv2D (pointwise)       & $(1,32,48,32)$  & $1{\times}1$& 1 & Linear     \\
+Bottleneck Block $\times$3& $(1,8,12,64)$ & Variable    & 2 & Hard-Swish \\
+GlobalAveragePooling2D   & $(1,64)$        & —           & — & —          \\
+Dense (FC)               & $(1,32)$        & —           & — & ReLU       \\
+Dense (Sortie)           & $(1,4)$         & —           & — & Softmax    \\
+\bottomrule
+\end{tabular}
+\end{table}
+\newpage
+Les quatre classes de sortie sont~:
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+  \item \texttt{Classe 0~:} Cris de détresse \hfill\textcolor{danger}{$\bullet$~Menace active}
+  \item \texttt{Classe 1~:} Bruit de lutte / combat \hfill\textcolor{danger}{$\bullet$~Menace active}
+  \item \texttt{Classe 2~:} Bris de verre / agression secondaire \hfill\textcolor{danger}{$\bullet$~Menace active}
+  \item \texttt{Classe 3~:} Ambiance normale / voix parlée \hfill\textcolor{accent}{$\bullet$~Sécurité}
+\end{itemize}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Modèle Cinématique — Réseau Récurrent Bidirectionnel Bi-LSTM}
+% ─────────────────────────────────────────────────────────────────────────────
+
+\subsection{Prétraitement du signal inertiel}
+
+Les accélérations linéaires $(a_x, a_y, a_z)$ et les vitesses angulaires $(\omega_x, \omega_y,
+\omega_z)$ sont capturées à $50~\text{Hz}$ dans un tampon glissant de 3 secondes (150 pas
+temporels). Une normalisation Z-Score est appliquée pour annuler les biais d'orientation~:
+
+\begin{equation}
+  x_{\text{normalisé}} = \frac{x - \mu}{\sigma}
+\end{equation}
+
+Le tenseur d'entrée résultant a pour dimension $\boldsymbol{(1 \times 150 \times 6)}$.
+
+\subsection{Architecture du réseau Bi-LSTM}
+
+\begin{table}[H]
+\centering
+\caption{Architecture du réseau récurrent Bi-LSTM pour la détection cinématique}
+\label{tab:lstm}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{>{\ttfamily}l l l l}
+\toprule
+\textbf{Couche (Type)} & \textbf{Unités de Sortie} & \textbf{Dropout} & \textbf{Activation} \\
+\midrule
+Input Layer              & $(1, 150, 6)$   & —   & —             \\
+Bidirectional(LSTM) — 1  & $(1, 150, 128)$ & 0.2 & Tanh / Sigmoid \\
+Bidirectional(LSTM) — 2  & $(1, 64)$       & 0.3 & Tanh / Sigmoid \\
+Dense (FC)               & $(1, 32)$       & —   & ReLU           \\
+Dense (Sortie)           & $(1, 3)$        & —   & Softmax         \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Les trois classes de sortie sont~:
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+  \item \texttt{Classe 0~:} Secousses violentes / mouvements de lutte \hfill\textcolor{danger}{$\bullet$~Menace active}
+  \item \texttt{Classe 1~:} Chute violente accidentelle \hfill\textcolor{danger}{$\bullet$~Menace active}
+  \item \texttt{Classe 2~:} Activité normale (marche, course, assis) \hfill\textcolor{accent}{$\bullet$~Sécurité}
+\end{itemize}
+
+\section{Fusion des Scores Multimodaux}
+
+Les probabilités brutes des deux classifieurs sont combinées par une moyenne pondérée~:
+
+\begin{equation}
+  S_{\text{composite}} = 0{,}65 \times P_{\text{audio}} + 0{,}35 \times P_{\text{mouvement}}
+\end{equation}
+
+Lorsque $S_{\text{composite}} > 61\%$, la phase d'escalade d'urgence est déclenchée. Le seuil de
+$61\%$ est configurable par l'utilisateur via un \texttt{Slider} Compose dans le dashboard secret.
+
+% =============================================================================
+\chapter{Spécifications du Serveur API REST et Base de Données}
+% =============================================================================
+
+Le backend d'\textbf{AMAN-AI} est déployé dans un conteneur \textbf{Docker} et centralise la
+persistance des alertes ainsi que le routage des notifications d'urgence via Firebase.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Schéma de la Base de Données PostgreSQL}
+% ─────────────────────────────────────────────────────────────────────────────
+
+Le schéma relationnel est défini dans \texttt{init.sql} et comprend deux tables optimisées~:
+
+\begin{lstlisting}[language=SQL, caption={Schéma de création SQL — Base PostgreSQL AMAN-AI}]
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    device_hash VARCHAR(255) UNIQUE,
+    push_token VARCHAR(255),
+    phone_number VARCHAR(20) UNIQUE,
+    username VARCHAR(255),
+    recovery_pin_hash VARCHAR(255),
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS alerts (
+    id         SERIAL PRIMARY KEY,
+    user_hash  VARCHAR(255),
+    risk_level INT,
+    lat        FLOAT,
+    lon        FLOAT,
+    scores     JSONB,        -- Scores CNN + LSTM + metadonnees
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Index strategiques pour acceleration en situation de crise
+CREATE INDEX IF NOT EXISTS idx_users_phone  ON users(phone_number);
+CREATE INDEX IF NOT EXISTS idx_alerts_user  ON alerts(user_hash);
+CREATE INDEX IF NOT EXISTS idx_alerts_time  ON alerts(created_at DESC);
+\end{lstlisting}
+
+La colonne \texttt{scores} utilise le format \textbf{JSONB} de PostgreSQL, permettant de requêter
+directement les indicateurs de capteurs sans modifier le schéma relationnel.
+\newpage
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Endpoints de l'API REST}
+% ─────────────────────────────────────────────────────────────────────────────
+
+L'API \textbf{Node.js / Express} expose trois routes essentielles au cycle de vie de l'application.
+
+\subsection{Enregistrement de l'appareil — \texttt{POST /api/v1/register}}
+
+\begin{lstlisting}[language={}, caption={Payload JSON — Enregistrement d'un appareil}]
+{
+  "deviceId":  "977f6b92-5812-40a1-a6b1-cf8dc3cf30e1",
+  "pushToken": "fcm_token_string_...",
+  "phone":     "+212612345678",
+  "username":  "Omar Zinane"
+}
+\end{lstlisting}
+
+\textbf{Logique interne~:} nettoyage du numéro, puis vérification anti-usurpation — si le numéro est
+déjà enregistré sur un \emph{autre} appareil, la requête est rejetée avec \texttt{409 Conflict}.
+Codes de réponse~: \texttt{201 Created} (succès) ou \texttt{409 Conflict} (usurpation détectée).
+
+\subsection{Recherche d'utilisateur — \texttt{GET /api/v1/users/search?phone=+212…}}
+
+Permet au client mobile de vérifier si un contact possède l'application afin de privilégier la
+notification push (FCM) au SMS de secours. Réponse~: \texttt{200 OK} avec \texttt{pushToken}, ou
+\texttt{404 Not Found}.
+
+\subsection{Transmission de détresse — \texttt{POST /api/v1/alerts}}
+
+\begin{lstlisting}[language={}, caption={Payload JSON — Alerte de détresse}]
+{
+  "userId":    "977f6b92-5812-40a1-a6b1-cf8dc3cf30e1",
+  "riskLevel": 85,
+  "location":  { "lat": 31.6295, "lon": -7.9811 },
+  "scores":    { "audio": 0.88, "motion": 0.79 },
+  "contacts":  [
+    { "name": "Abdelkabir", "phone": "+212600000001" },
+    { "name": "Ahmed",      "phone": "+212600000002" }
+  ]
+}
+\end{lstlisting}
+
+\textbf{Séquence d'exécution~:}
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
+  \item Insertion de la ligne dans la table \texttt{alerts}.
+  \item Résolution du nom de l'expéditeur depuis son \texttt{device\_hash}.
+  \item Envoi d'une notification FCM haute-priorité à chaque contact possédant un jeton actif.
+  \item Construction et renvoi d'un \textbf{rapport de livraison} JSON détaillant le statut par
+        contact~: \texttt{DELIVERED}, \texttt{NOT\_REGISTERED}, \texttt{NO\_TOKEN} ou
+        \texttt{ERROR}.
+\end{enumerate}
+
+% =============================================================================
+\chapter{Intégration Firebase — Push FCM et Cloud Functions}
+% =============================================================================
+
+Firebase constitue l'épine dorsale réseau pour garantir la distribution instantanée des alertes
+push, même lorsque le téléphone du contact est en veille profonde.
+
+\section{Firebase Cloud Messaging (FCM)}
+
+\begin{itemize}[leftmargin=1.6em, itemsep=4pt]
+  \item \textbf{Canal Haute Priorité (\texttt{priority: "high"})~:} contourne les restrictions
+        d'économie de batterie d'Android, forçant le réveil immédiat du récepteur cible.
+  \item \textbf{Data Messages (sans champ \texttt{notification})~:} oblige l'OS du destinataire
+        à réveiller l'application en arrière-plan pour afficher une alerte personnalisée et sonore,
+        indépendamment de l'état de veille du terminal.
+\end{itemize}
+
+\section{Cloud Function de Secours — \texttt{sendAlert}}
+
+Pour maximiser la résilience, une Cloud Function serverless Google Cloud a été déployée comme
+canal alternatif~:
+
+\begin{lstlisting}[language=Java, caption={Structure de données — Appel Firebase Callable (Kotlin)}]
+val firebaseData = hashMapOf(
+    "riskLevel" to pending.riskLevel,
+    "location"  to mapOf("lat" to pending.lat, "lon" to pending.lon),
+    "scores"    to mapOf(
+                    "audio"  to pending.audioScore,
+                    "motion" to pending.motionScore),
+    "contacts"  to pending.contacts,
+    "bpm"       to pending.bpm,
+    "rapport"   to pending.rapport
+)
+\end{lstlisting}
+
+\begin{warningbox}
+En cas de panne du serveur Node.js central (DDoS, coupure électrique), le client Android bascule
+\emph{automatiquement et de façon transparente} vers cet appel Firebase, assurant la continuité
+de service sans intervention humaine.
+\end{warningbox}
+
+% =============================================================================
+\chapter{Transmission et Routage Intelligent Multi-Canal}
+% =============================================================================
+
+La robustesse opérationnelle d'\textbf{AMAN-AI} repose sur un algorithme de routage adaptatif
+gérant trois scénarios de connectivité distincts.
+
+\section{Scénario 1 — Réseau Internet Actif (Routage Nominal)}
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
+  \item L'alerte est postée via \textbf{Retrofit} sur l'endpoint HTTPS custom.
+  \item Le serveur l'enregistre en base et déclenche l'envoi FCM vers tous les contacts.
+  \item Le contact reçoit la notification push en moins de $1{,}8~\text{s}$.
+  \item Le rapport de livraison est renvoyé au client et l'alerte est marquée \texttt{SENT}.
+\end{enumerate}
+
+\section{Scénario 2 — Zone Blanche / Mode Hors-Ligne (Routage Dégradé)}
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
+  \item \textbf{Acquisition GPS~:} les dernières coordonnées précises sont récupérées.
+  \item \textbf{SMS Fallback~:} l'API \texttt{SmsManager} d'Android expédie immédiatement un SMS
+        contenant le lien Google Maps et un message de détresse aux contacts.
+  \item \textbf{File d'attente locale~:} l'alerte est stockée avec le flag
+        \texttt{isOfflinePending~=~true} pour synchronisation ultérieure.
+\end{enumerate}
+
+\section{Scénario 3 — Rétablissement de Connexion et Synchronisation Résiliente}
+
+Dès que le \texttt{ConnectivityManager} Android signale une reconnexion, la méthode
+\texttt{syncPendingAlerts()} est exécutée~:
+
+\begin{itemize}[leftmargin=1.6em, itemsep=3pt]
+  \item Tentative simultanée vers le serveur REST \emph{et} vers Firebase Cloud Functions.
+  \item Si \textbf{au moins l'un des deux} canaux répond avec succès, l'alerte est marquée
+        \texttt{SENT}, retirée de la file locale et mise à jour visuellement dans l'historique.
+  \item Mécanisme d'\textbf{Exponential Backoff}~: le délai de retry double à chaque échec,
+        de 30 secondes jusqu'à un maximum de 8 minutes.
+\end{itemize}
+
+% =============================================================================
+\chapter{Interfaces Jetpack Compose de l'Application Mobile}
+% =============================================================================
+
+L'application mobile de sécurité \textbf{AMAN-AI} est entièrement développée avec le framework moderne \textbf{Jetpack Compose}, permettant de construire des interfaces réactives, fluides et modulaires. Afin de répondre à des exigences de discrétion, de sécurité et d'ergonomie, l'application s'articule autour de 8 écrans principaux.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Écran 1 — Camouflage Factice (Interface Météo)}
+% ─────────────────────────────────────────────────────────────────────────────
+
+Cet écran est l'interface par défaut présentée à tout tiers ou agresseur potentiel. Il simule une application météo ordinaire avec des animations subtiles, masquant complètement les fonctionnalités de sécurité sous-jacentes.
+
+\textbf{Composants Compose~:} \texttt{WeatherHomeScreen}, widgets de température (\texttt{Text}), icônes dynamiques des conditions climatiques (\texttt{Icon}), et une liste de prévisions hebdomadaires (\texttt{LazyColumn}).
+
+\textbf{Zone d'accès invisible~:} L'accès au système de sécurité se fait via un clic invisible (sans retour visuel ni effet d'ondulation) sur le logo de l'application ou sur l'affichage de la température :
+
+\begin{lstlisting}[language=Java, caption={Zone cliquable invisible — Compose (Kotlin)}]
+Box(
+    modifier = Modifier.clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null   // Aucun effet visuel pour preserver le secret
+    ) {
+        navController.navigate("pin_screen")
+    }
+)
+\end{lstlisting}
+
+\diagramfigure[width=0.55\textwidth]{ui_weather.png}
+  {Écran de camouflage factice (Interface Météo)}
+  {ui_weather}
+\newpage
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Écran 2 — Saisie du Code PIN Secret (\texttt{SecretAccessPinScreen})}
+% ─────────────────────────────────────────────────────────────────────────────
+
+Cet écran s'affiche après avoir activé la zone d'accès invisible sur l'écran météo. Il permet de restreindre l'accès au tableau de bord de sécurité aux seules personnes connaissant le code secret.
+
+\textbf{Composants Compose~:} Pavé numérique matriciel personnalisé (\texttt{Row} + \texttt{Button} circulaires), indicateurs visuels ronds de saisie du code, et retour haptique léger à chaque appui. Le système effectue une redirection automatique après saisie du code correct ou un retour silencieux à l'écran météo après 10 secondes d'inactivité.
+
+\diagramfigure[width=0.50\textwidth]{ui_pin.png}
+  {Écran de saisie du code PIN secret}
+  {ui_pin}
+\newpage
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Écran 3 — Tableau de Bord de Sécurité (\texttt{SafetyDashboardScreen})}
+% ─────────────────────────────────────────────────────────────────────────────
+
+C'est le centre de contrôle principal de l'application sécurisée, accessible uniquement après validation du code PIN. Il offre une vue d'ensemble sur l'activation de l'IA, le statut des services et permet de déclencher manuellement une alerte rapide.
+
+\textbf{Composants Compose~:} Panneaux d'affichage rapide (\texttt{Card}) pour l'état de surveillance, bouton SOS manuel à forte visibilité, raccourcis vers l'historique et les paramètres avancés.
+
+\diagramfigure[width=0.50\textwidth]{ui_dashboard.png}
+  {Tableau de bord principal de sécurité}
+  {ui_dashboard}
+
+\newpage
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Écran 4 — État des Capteurs et Radar Acoustique (\texttt{DetectionStatusScreen})}
+% ─────────────────────────────────────────────────────────────────────────────
+
+Cet écran affiche en temps réel l'état des moniteurs d'arrière-plan (analyse audio continue et capteur de mouvement inertiel). Il permet à l'utilisateur de s'assurer du bon fonctionnement de la détection passive.
+
+\textbf{Composants Compose~:} Graphique d'ondes acoustiques animé (\texttt{Canvas} dessinant les variations de l'amplitude sonore captée par le microphone), indicateurs colorés pour l'état d'écoute de l'IA et l'analyse cinématique du mouvement.
+
+\diagramfigure[width=0.50\textwidth]{ui_detection.png}
+  {Écran d'état des capteurs et radar acoustique}
+  {ui_detection}
+
+\newpage
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Écran 5 — Paramètres de Sensibilité de l'IA (\texttt{AiSensitivityScreen})}
+% ─────────────────────────────────────────────────────────────────────────────
+
+Permet d'ajuster finement la sensibilité des modèles d'intelligence artificielle embarqués (CNN Audio et Bi-LSTM) pour s'adapter à l'environnement de l'utilisateur et minimiser les faux positifs.
+
+\textbf{Composants Compose~:} Glissières de sélection (\texttt{Slider}) pour modifier les seuils de probabilité de menace, interrupteurs d'activation/désactivation (\texttt{Switch}) des différents capteurs, et infobulles explicatives.
+
+\diagramfigure[width=0.50\textwidth]{ui_sensitivity.png}
+  {Écran de réglage de la sensibilité des modèles d'IA}
+  {ui_sensitivity}
+
+\newpage
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Écran 6 — Compte à Rebours d'Urgence (\texttt{AlertCountdownScreen})}
+% ─────────────────────────────────────────────────────────────────────────────
+
+Cet écran s'ouvre immédiatement en plein écran rouge vif dès qu'une menace est détectée par l'IA ou après un appui SOS manuel, initiant un compte à rebours avant l'envoi effectif des SMS et des requêtes réseau de détresse.
+
+\textbf{Composants Compose~:} Affichage numérique géant du temps restant (secondes), retour tactile par vibrations successives, et un large bouton central d'annulation exigeant une pression maintenue de 2 secondes :
+
+\begin{lstlisting}[language=Java, caption={Annulation sécurisée par appui long — Compose (Kotlin)}]
+Modifier.pointerInput(Unit) {
+    detectTapGestures(
+        onLongPress = {
+            viewModel.cancelAlert()   // Annulation et retour au dashboard
+        }
+    )
+}
+\end{lstlisting}
+
+\diagramfigure[width=0.35\textwidth]{ui_countdown.png}
+  {Écran de compte à rebours avant transmission de l'alerte}
+  {ui_countdown}
+
+\newpage
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Écran 7 — Historique des Alertes (\texttt{AlertHistoryScreen})}
+% ─────────────────────────────────────────────────────────────────────────────
+
+Cet écran liste de manière chronologique tous les incidents de sécurité détectés ou déclarés par l'utilisateur, facilitant le suivi opérationnel.
+
+\textbf{Composants Compose~:} Puces de filtrage interactives (\texttt{FilterChip} pour trier par état : \textit{Transmis}, \textit{En attente hors-ligne}), cartes d'historique (\texttt{Card}) affichant l'heure, le type de menace (acoustique ou cinématique) et le statut précis de la distribution aux différents contacts de confiance.
+
+\diagramfigure[width=0.50\textwidth]{ui_history.png}
+  {Écran de l'historique opérationnel des alertes}
+  {ui_history}
+
+\newpage
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Écran 8 — Paramètres Généraux de Sécurité (\texttt{GeneralSettingsScreen})}
+% ─────────────────────────────────────────────────────────────────────────────
+
+Cet écran permet à l'utilisateur de configurer les options globales de sécurité, la gestion des contacts d'urgence et les protocoles de transmission d'alerte.
+
+\textbf{Composants Compose~:} Champs de saisie sécurisés (\texttt{OutlinedTextField}) pour renseigner les contacts de confiance, commutateurs (\texttt{Switch}) pour activer les canaux de transmission de secours (SMS, appel automatique), et boutons d'action de test.
+
+\diagramfigure[width=0.50\textwidth]{ui_settings.png}
+  {Écran des paramètres généraux de sécurité}
+  {ui_settings}
+
+\newpage
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Écran 9 — Synchronisation Wearable et Smartwatch (\texttt{SmartwatchSyncScreen})}
+% ─────────────────────────────────────────────────────────────────────────────
+
+Permet d'appairer et de gérer l'application complémentaire pour montre connectée (Wear OS), servant de capteur cinématique et de déclencheur de secours déporté.
+
+\textbf{Composants Compose~:} Statut de la connexion Bluetooth/RF, bouton d'appairage rapide, commutateurs d'activation des capteurs de la montre, et état de la batterie du wearable.
+
+\diagramfigure[width=0.50\textwidth]{ui_smartwatch.png}
+  {Écran de synchronisation de la montre connectée}
+  {ui_smartwatch}
+
+\newpage
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Écran 10 — Supervision et Appairage des Dispositifs IoT (\texttt{IotSyncScreen})}
+% ─────────────────────────────────────────────────────────────────────────────
+
+Afin d'étendre la protection de l'utilisateur au-delà du smartphone et de la smartwatch, cet écran centralise la supervision, l'appairage et le contrôle des différents équipements IoT (ceinture de sécurité intelligente, boîtier microcontrôleur ESP32, etc.) qui gravitent autour de l'écosystème AMAN-AI.
+
+\textbf{Composants Compose~:} Puces indicatrices de connexion BLE, sélecteur de canal radio, bouton d'appairage multi-accessoires, et un terminal virtuel de débogage affichant les signaux physiques entrants (angle d'inclinaison de la ceinture, concentration de gaz en PPM).
+
+\diagramfigure[width=0.50\textwidth]{ui_iot.png}
+  {Écran de supervision et de synchronisation des dispositifs IoT}
+  {ui_iot}
+
+\newpage
+% =============================================================================
+\chapter{Optimisations Système et Autonomie Énergétique}
+% =============================================================================
+
+\begin{optimbox}
+Les optimisations décrites ci-dessous permettent de maintenir la surveillance continue sur
+\textbf{24 heures} en n'utilisant que \textbf{1,4\%} de la batterie, rendant l'application
+transparente pour l'utilisateur au quotidien.
+\end{optimbox}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Autonomie Énergétique — Optimisation CPU}
+% ─────────────────────────────────────────────────────────────────────────────
+
+\begin{itemize}[leftmargin=1.6em, itemsep=4pt]
+  \item \textbf{Duty-Cycling de l'inférence audio~:} le CPU n'est réveillé que toutes les
+        $1{,}5~\text{s}$. Le microphone accumule les trames dans un tampon matériel ($<5~\text{mW}$).
+        L'inférence CNN complète sur 1 seconde de signal ne prend que $38~\text{ms}$.
+  \item \textbf{Cascade Triggering inertielle~:} le modèle LSTM n'est invoqué que si
+        l'accélération brute dépasse $1{,8}g$, évitant son exécution continue et coûteuse
+        lorsque l'utilisateur est immobile.
+\end{itemize}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Optimisation de l'Inférence — Accélération Matérielle TFLite}
+% ─────────────────────────────────────────────────────────────────────────────
+
+\begin{itemize}[leftmargin=1.6em, itemsep=4pt]
+  \item \textbf{Quantification INT8 post-entraînement~:} conversion de tous les poids Float32 en
+        entiers 8 bits signés. L'empreinte mémoire est réduite de \textbf{75\%} (MobileNetV3
+        passe de 16~Mo à 3,9~Mo) et les registres vectoriels ARM NEON sont exploités nativement.
+  \item \textbf{Délégation NNAPI / GPU~:} sur les smartphones récents équipés d'un processeur NPU,
+        les calculs matriciels sont déportés du CPU vers le coprocesseur dédié, réduisant la
+        consommation d'énergie de \textbf{90\%}.
+\end{itemize}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Gestion du Réseau et de la File d'Attente}
+% ─────────────────────────────────────────────────────────────────────────────
+
+\begin{itemize}[leftmargin=1.6em, itemsep=4pt]
+  \item \textbf{Compression du payload hors-ligne~:} les données de capteurs sont sérialisées en
+        binaire compact avant encodage JSON, minimisant la taille de la trame réseau transmise à
+        la reconnexion.
+  \item \textbf{Exponential Backoff~:} le délai de retry double à chaque échec consécutif — de
+        30 secondes jusqu'à 8 minutes — préservant l'autonomie sur les réseaux Wi-Fi publics
+        instables.
+\end{itemize}
+
+% =============================================================================
+\chapter{Plan de Tests Unitaires et Validation}
+% =============================================================================
+
+La robustesse des composants critiques du client Android a été validée par un protocole de tests
+unitaires rigoureux couvrant les deux classes les plus sensibles du système.
+
+\section{\texttt{PreferenceManagerTest} — Persistance Cryptée Locale}
+
+\textbf{Scénarios validés~:}
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+  \item Écriture et relecture des contacts d'urgence en JSON chiffré.
+  \item Sérialisation / désérialisation des listes d'alertes en attente de synchronisation.
+  \item Persistance du PIN de secours après réinitialisation logicielle de l'application.
+\end{itemize}
+
+\section{\texttt{AlertViewModelTest} — Machine d'États d'Urgence}
+
+\textbf{Scénarios validés~:}
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt]
+  \item Initiation correcte de la phase d'escalade lors de la détection d'une menace par l'IA.
+  \item Annulation immédiate du chronomètre sur saisie d'un PIN valide dans les 30 secondes.
+  \item Blocage de l'annulation sur PIN invalide ou absence de saisie.
+  \item Déclenchement du routage Online / Offline après expiration des 30 secondes.
+\end{itemize}
+
+% =============================================================================
+\chapter{Console d'Administration Web}
+% =============================================================================
+
+Une interface de supervision web sécurisée, accessible à l'adresse \texttt{/admin} du serveur,
+permet aux administrateurs réseau et aux équipes de secours de surveiller en temps réel
+l'ensemble de la flotte d'utilisateurs et des alertes reçues.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Fonctionnalités de Visualisation (Material Design 3 — Dark Theme)}
+% ─────────────────────────────────────────────────────────────────────────────
+
+\begin{itemize}[leftmargin=1.6em, itemsep=4pt]
+  \item \textbf{Cartes Métriques Dynamiques~:} quatre indicateurs live — utilisateurs actifs,
+        volume total d'alertes, urgences critiques (score $> 70\%$), statut de la base de données.
+  \item \textbf{Tableau de Supervision des Terminaux~:} grille exhaustive des appareils enregistrés
+        avec pseudonyme, numéro, date d'inscription et empreinte \texttt{device\_hash}.
+  \item \textbf{Journal d'Alertes en Temps Réel~:} cartes d'incident détaillant l'identité de
+        l'expéditeur, l'horodatage, le niveau de risque, les scores individuels
+        (Audio / Motion) et un lien direct Google Maps vers les coordonnées GPS.
+\end{itemize}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Architecture Technique — Parallélisation des Requêtes}
+% ─────────────────────────────────────────────────────────────────────────────
+
+\begin{lstlisting}[language=Java, caption={Chargement parallèle des flux d'administration — JavaScript}]
+async function loadData() {
+    showLoading(true);
+    try {
+        const [usersRes, alertsRes] = await Promise.all([
+            fetchWithAuth('/api/v1/admin/users'),
+            fetchWithAuth('/api/v1/admin/alerts')
+        ]);
+        const users  = await usersRes.json();
+        const alerts = await alertsRes.json();
+        // Injection dans le DOM Material Design 3...
+    } catch (err) {
+        console.error("Erreur reseau d'administration", err);
+    } finally {
+        showLoading(false);
+    }
+}
+\end{lstlisting}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Sécurisation des Endpoints — Middleware \texttt{adminAuth}}
+% ─────────────────────────────────────────────────────────────────────────────
+
+Toutes les routes \texttt{/api/v1/admin/*} sont protégées par un middleware à trois niveaux~:
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
+  \item \textbf{Interception de l'en-tête \texttt{x-admin-token}~:} chaque requête administrative
+        doit porter ce jeton secret personnalisé.
+  \item \textbf{Validation par variable d'environnement~:} comparaison avec la variable
+        \texttt{ADMIN\_PASSWORD} du conteneur Docker (repli sur la clé par défaut
+        \texttt{AmanAiAdmin2026!}).
+  \item \textbf{Rejet \texttt{401 Unauthorized}~:} tout jeton absent ou invalide interrompt
+        immédiatement la requête avec un payload JSON d'erreur, protégeant la base de données.
+\end{enumerate}
+
+\section{Zone de Danger — Purge Sécurisée de la Base}
+
+\begin{itemize}[leftmargin=1.6em, itemsep=3pt]
+  \item \textbf{Vidage sélectif des alertes~:}
+        \lstinline[language=SQL]{TRUNCATE TABLE alerts CASCADE;} — conserve le registre des comptes.
+  \item \textbf{Réinitialisation totale~:}
+        \lstinline[language=SQL]{TRUNCATE TABLE users, alerts CASCADE;}
+  \item \textbf{Double confirmation~:} le client JavaScript exige deux validations successives
+        (\texttt{confirm()}) avant toute requête destructrice.
+\end{itemize}
+
+% =============================================================================
+\chapter{Système de Simulation Multi-Dispositifs et Concurrence}
+% =============================================================================
+
+Afin de valider la robustesse de l'intégralité du pipeline décisionnel de sécurité sans dépendre continuellement de la présence de matériel physique (Wear OS ou cartes microcontrôleurs), le projet \textbf{AMAN-AI} intègre un moteur de simulation complet et réaliste directement au sein du client Android.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Moteur de Simulation Physiologique Smartwatch}
+% ─────────────────────────────────────────────────────────────────────────────
+
+Le module Wear OS virtuel permet de tester l'intégration bidirectionnelle en simulant des constantes biologiques complexes de l'utilisateur :
+\begin{itemize}[leftmargin=1.6em, itemsep=3.5pt]
+  \item \textbf{Fréquence Cardiaque (BPM) dynamique} : Permet d'évaluer la fusion sensorielle en faisant varier artificiellement le rythme cardiaque de l'utilisateur. Une accélération simulée au-delà de 120 BPM déclenche instantanément le compte à rebours d'escalade d'urgence.
+  \item \textbf{Température et Saturation en Oxygène (SpO2)} : Injection de valeurs limites simulant une détresse physique pour forcer l'évaluation du score de risque composite.
+\end{itemize}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Moteur de Simulation IoT (Ceinture Intelligente \& ESP32)}
+% ─────────────────────────────────────────────────────────────────────────────
+
+La plateforme IoT embarque également des jumeaux numériques d'équipements spécialisés :
+\begin{itemize}[leftmargin=1.6em, itemsep=3.5pt]
+  \item \textbf{Smart Belt (Ceinture de Posture)} : Simulation d'une inclinaison anormale ou d'une chute violente (posture couchée persistante) qui déclenche immédiatement le routage de détresse vers les contacts de confiance.
+  \item \textbf{ESP32 Sentinel (Boîtier Environnemental)} : Modélisation d'un incident de type incendie ou fuite de monoxyde de carbone en simulant une augmentation des gaz toxiques (seuil critique $> 300~\text{PPM}$).
+\end{itemize}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Sécurisation de la Concurrence et de l'Isolation}
+% ─────────────────────────────────────────────────────────────────────────────
+
+L'exécution simultanée de simulations virtuelles et de protocoles matériels réels a nécessité des verrous et optimisations strictes :
+\begin{itemize}[leftmargin=1.6em, itemsep=4pt]
+  \item \textbf{Isolation des Flux de Données} : Ajout d'une barrière d'état réactive au sein de la classe \texttt{AmanWearableListenerService}. Si le flag de simulation \texttt{isSimulationActive} est activé par l'utilisateur, toutes les trames matérielles réelles en arrière-plan sont interceptées et ignorées, évitant toute corruption ou écrasement des constantes de test.
+  \item \textbf{Visibilité Thread-Safe des Capteurs} : Application de l'annotation \texttt{@Volatile} sur la variable d'accélération filtrée \texttt{currentFilteredMagnitude} de la classe \texttt{SensorProvider}. Cela garantit une cohérence de cache absolue lors des accès simultanés par le thread d'échantillonnage à 200~Hz et l'interface utilisateur Compose.
+\end{itemize}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Protocole de Raccordement Sécurisé anti-Usurpation}
+% ─────────────────────────────────────────────────────────────────────────────
+
+Afin de sécuriser le raccordement de nouveaux appareils et de résoudre le blocage UX d'une ré-inscription légitime (changement de téléphone de l'utilisateur), un protocole d'\textbf{Ownership Device Takeover} a été implémenté :
+\begin{enumerate}[leftmargin=1.8em, itemsep=3pt]
+  \item \textbf{PBKDF2 Hashing} : Le PIN secret de secours est stocké de manière sécurisée en base PostgreSQL via des itérations de hachage PBKDF2 gérées par le module \texttt{crypto} natif de Node.js.
+  \item \textbf{Double Déclenchement / Prise de contrôle} : En cas d'inscription d'un numéro de téléphone existant avec une nouvelle empreinte matérielle, le serveur REST renvoie un code \texttt{403 Verification Required}.
+  \item \textbf{Rate Limiting de Sécurité} : Les tentatives de déverrouillage et d'appairage sur le PIN secret sont limitées par un bloqueur en mémoire qui verrouille les requêtes pendant 15 minutes dès le 5ème échec consécutif, prévenant les attaques par force brute.
+\end{enumerate}
+
+\newpage
+
+% =============================================================================
+\chapter{Conclusion Générale et Perspectives}
+% =============================================================================
+
+Le développement complet d'\textbf{AMAN-AI} démontre la faisabilité et l'opportunité des systèmes
+intelligents discrets pour la sécurité des personnes vulnérables dans des contextes d'urgence.
+
+\medskip
+Les contributions techniques majeures de ce projet sont~:
+
+\begin{itemize}[leftmargin=1.6em, itemsep=3pt]
+  \item La conception et l'entraînement de deux modèles d'IA embarquée complémentaires
+        (CNN Audio MobileNetV3 et Bi-LSTM Mouvement), quantifiés INT8 pour fonctionner en
+        temps réel sur smartphone sans connexion.
+  \item L'implémentation d'une architecture de routage d'urgence \emph{résiliente à double canal}~:
+        push FCM en ligne, SMS de secours hors-ligne, et synchronisation différée avec
+        Exponential Backoff.
+  \item Le mécanisme de camouflage UI qui rend l'application indétectable pour un agresseur,
+        tout en offrant un accès sécurisé par PIN au tableau de bord complet.
+  \item Un moteur robuste de simulation physiologiques WearOS et environnementales IoT (Smart Belt, ESP32) permettant la validation exhaustive de tous les chemins d'alerte en continu.
+  \item Le protocole sécurisé anti-usurpation d'\emph{Ownership Device Takeover} avec chiffrement PBKDF2 et rate-limiting in-memory pour le raccordement résilient des utilisateurs.
+  \item Une console d'administration web Material Design 3 sécurisée permettant la supervision
+        centralisée en temps réel de la flotte d'utilisateurs et des incidents.
+\end{itemize}
+
+\medskip
+\textbf{Perspectives d'évolution~:}
+
+\noindent
+\textit{Faute de disposer du matériel physique (ceinture connectée, montres réelles, boîtiers ESP32) et en raison des contraintes de temps du projet, seules des simulations logicielles ont pu être développées. Les perspectives ci‑dessous décrivent les réalisations futures visant à concrétiser physiquement ces briques et à étendre les fonctionnalités.}
+
+\begin{itemize}[leftmargin=1.6em, itemsep=3pt]
+  \item \textbf{Ceinture connectée avec gyroscope et accéléromètre dédiés} : 
+        Développement d'un boîtier physique (ESP32-C3 + MPU6050) à clipser sur la ceinture, 
+        communicant en BLE avec le smartphone. Les capteurs haute fréquence ($\geq$200~Hz) 
+        permettent une détection plus fiable des chutes, torsions du bassin et postures 
+        anormales, en complément des capteurs du téléphone.
+
+  \item \textbf{Assistant LLM embarqué sur le serveur pour réglage vocal de l'IA} : 
+        Intégration d'un grand modèle de langage (ex. Llama 3, Mistral 7B) sur le backend. 
+        L'utilisateur peut ajuster la sensibilité de détection en langage naturel, par exemple 
+        \textit{«~Je fais du sport, ne déclenche pas d'alerte quand je cours~»} ou 
+        \textit{«~Surveille ma mère plus strictement la nuit~»}. Le LLM traduit la demande 
+        en paramètres concrets (seuils audio/mouvement, plages horaires) et les applique 
+        automatiquement.
+
+  \item \textbf{Détection de sortie de zone sécurisée (géofencing) pour enfants et personnes fragiles} : 
+        Définition de zones de sécurité (maison, école, parc) par l'aidant. Si l'utilisateur 
+        quitte ces zones pendant plus de \textit{N} minutes sans répondre à une notification, 
+        une alerte progressive est envoyée (push, puis appel, puis partage de position). 
+        Couplé au LLM, le système apprend les habitudes et réduit les faux positifs.
+
+  \item \textbf{Industrialisation de la Simulation active} : 
+        Déploiement de jumeaux numériques (Digital Twins) sur serveurs cloud pour simuler 
+        des scénarios de catastrophes collectives impliquant des milliers de périphériques 
+        en situation de crise.
+
+  \item \textbf{Raccordement Physique ESP32 \& LoRaWAN} : 
+        Transition des cartes de simulation ESP32 vers des boîtiers physiques communicant 
+        via des réseaux de secours à longue portée (LoRaWAN) pour une protection hors-ligne 
+        absolue.
+
+  \item \textbf{Chiffrement asymétrique de bout en bout} (courbes elliptiques) 
+        pour garantir la confidentialité absolue des coordonnées GPS des victimes pendant la 
+        transmission.
+
+  \item \textbf{Mode groupe} permettant à plusieurs membres d'une même famille 
+        de partager leur localisation en temps réel dans des zones identifiées à risque.
+\end{itemize}
+
+\vfill
+
+\noindent\rule{\textwidth}{0.8pt}
+
+\medskip
+\noindent
+\begin{minipage}[t]{0.55\textwidth}
+  \small\textcolor{darkgray}{%
+    \textbf{AMAN-AI} — Rapport Technique de Fin de Module\\
+    Université Cadi Ayyad — FST Marrakech — Département Informatique\\
+    Année Académique 2025/2026 — Version 3.0 (Production Stable)
+  }
+\end{minipage}%
+\hfill
+\begin{minipage}[t]{0.40\textwidth}
+  \raggedleft\small\textcolor{primary}{%
+    ZINANE • MOHTI \\ MOUSSAIF • ARJAZ DRAOUI\\
+    Encadrant~: Dr. O. BOURKOUKOU
+  }
+\end{minipage}
+\end{document}

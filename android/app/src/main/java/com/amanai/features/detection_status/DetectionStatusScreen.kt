@@ -24,7 +24,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -42,6 +45,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.amanai.app.theme.AmanAiTheme
 
 @Composable
@@ -50,8 +57,12 @@ fun DetectionStatusScreen(
     onWeatherClick: () -> Unit = {},
     onForecastClick: () -> Unit = {},
     onSafetyClick: () -> Unit = {},
-    onSettingsClick: () -> Unit = {}
+    onSettingsClick: () -> Unit = {},
+    viewModel: DetectionViewModel = viewModel()
 ) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -60,7 +71,9 @@ fun DetectionStatusScreen(
         DetectionStatusHeader(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .statusBarsPadding()
+                .statusBarsPadding(),
+            isMonitoringActive = uiState.isMonitoringActive,
+            onToggleMonitoring = { viewModel.toggleMonitoring(context) }
         )
 
         Column(
@@ -73,23 +86,41 @@ fun DetectionStatusScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(modifier = Modifier.height(8.dp))
-            SystemIntegrityCard()
+            SystemIntegrityCard(
+                riskLevel = uiState.riskLevel,
+                status = uiState.integrityStatus
+            )
             Spacer(modifier = Modifier.height(14.dp))
             DetectionModuleCard(
                 icon = DetectionModuleIcon.Microphone,
                 title = "Audio Detection",
-                footer = "Sensitivity: 85%",
-                pulseMode = false
+                footer = "Threat Probability: ${"%.1f".format(uiState.audioScore * 100)}%",
+                pulseMode = false,
+                isActive = uiState.isMonitoringActive,
+                score = uiState.audioScore,
+                liveLevel = uiState.audioLevel
             )
             Spacer(modifier = Modifier.height(14.dp))
             DetectionModuleCard(
                 icon = DetectionModuleIcon.Motion,
                 title = "Motion Detection",
-                footer = "Last scan: Now",
-                pulseMode = true
+                footer = "Threat Probability: ${"%.1f".format(uiState.motionScore * 100)}%",
+                pulseMode = true,
+                isActive = uiState.isMonitoringActive,
+                score = uiState.motionScore,
+                liveLevel = uiState.motionMagnitude
             )
             Spacer(modifier = Modifier.height(14.dp))
-            LiveAiAnalysisCard()
+            SmartwatchBiometricsCard(
+                isWatchConnected = uiState.isWatchConnected,
+                watchHeartRate = uiState.watchHeartRate
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            LiveAiAnalysisCard(
+                logs = uiState.logs,
+                audioHistory = uiState.audioHistory,
+                motionHistory = uiState.motionHistory
+            )
             Spacer(modifier = Modifier.height(12.dp))
         }
 
@@ -104,7 +135,11 @@ fun DetectionStatusScreen(
 }
 
 @Composable
-private fun DetectionStatusHeader(modifier: Modifier = Modifier) {
+private fun DetectionStatusHeader(
+    modifier: Modifier = Modifier,
+    isMonitoringActive: Boolean = false,
+    onToggleMonitoring: () -> Unit = {}
+) {
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -130,13 +165,34 @@ private fun DetectionStatusHeader(modifier: Modifier = Modifier) {
                 color = DetectionNavy
             )
             Spacer(modifier = Modifier.weight(1f))
+            // Monitoring Toggle
+            Box(
+                modifier = Modifier
+                    .background(
+                        if (isMonitoringActive) DetectionGreen.copy(alpha = 0.1f) 
+                        else DetectionNavy.copy(alpha = 0.1f),
+                        RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onToggleMonitoring() }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            ) {
+                Text(
+                    text = if (isMonitoringActive) "STOP MONITORING" else "START MONITORING",
+                    style = DetectionBodyStyle.copy(
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = if (isMonitoringActive) DetectionGreenDark else DetectionNavy
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
             DetectionAvatar()
         }
     }
 }
 
 @Composable
-private fun SystemIntegrityCard() {
+private fun SystemIntegrityCard(riskLevel: String, status: String) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -168,14 +224,14 @@ private fun SystemIntegrityCard() {
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.0.sp
                     ),
-                    color = DetectionGreenDark
+                    color = if (status == "SECURE") DetectionGreenDark else Color.Red
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                StatePill(text = "SECURE")
+                StatePill(text = status)
             }
             Spacer(modifier = Modifier.height(13.dp))
             Text(
-                text = "Risk Level: Low",
+                text = "Risk Level: $riskLevel",
                 style = DetectionBodyStyle.copy(
                     fontSize = 23.sp,
                     lineHeight = 27.sp,
@@ -185,7 +241,8 @@ private fun SystemIntegrityCard() {
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "The environment is stable. AI sensory\nmonitoring indicates no immediate\nbiometric or environmental threats.",
+                text = if (status == "SECURE") "The environment is stable. AI sensory\nmonitoring indicates no immediate\nbiometric or environmental threats."
+                     else "ANOMALY DETECTED. Environment is unstable.\nImmediate caution advised.",
                 style = DetectionBodyStyle.copy(
                     fontSize = 10.sp,
                     lineHeight = 15.sp,
@@ -229,7 +286,10 @@ private fun DetectionModuleCard(
     icon: DetectionModuleIcon,
     title: String,
     footer: String,
-    pulseMode: Boolean
+    pulseMode: Boolean,
+    isActive: Boolean,
+    score: Float = 0f,
+    liveLevel: Float = 0f
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -259,7 +319,7 @@ private fun DetectionModuleCard(
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                ActivePill()
+                ActivePill(isActive = isActive)
             }
             Spacer(modifier = Modifier.height(if (pulseMode) 26.dp else 34.dp))
             Text(
@@ -273,7 +333,10 @@ private fun DetectionModuleCard(
             )
             if (pulseMode) {
                 Spacer(modifier = Modifier.height(9.dp))
-                MotionPulseIndicator()
+                MotionPulseIndicator(intensity = if (isActive) score else 0f, liveLevel = if (isActive) liveLevel else 0f)
+            } else {
+                Spacer(modifier = Modifier.height(9.dp))
+                AudioWaveIndicator(intensity = if (isActive) score else 0f, liveLevel = if (isActive) liveLevel else 0f)
             }
             Spacer(modifier = Modifier.weight(1f))
             Text(
@@ -290,48 +353,96 @@ private fun DetectionModuleCard(
 }
 
 @Composable
-private fun ActivePill() {
+private fun ActivePill(isActive: Boolean) {
     Text(
         modifier = Modifier
             .height(18.dp)
-            .background(DetectionStatePill, RoundedCornerShape(9.dp))
+            .background(
+                if (isActive) DetectionStatePill else Color.LightGray.copy(alpha = 0.2f), 
+                RoundedCornerShape(9.dp)
+            )
             .padding(horizontal = 10.dp, vertical = 3.dp),
-        text = "ACTIVE",
+        text = if (isActive) "ACTIVE" else "INACTIVE",
         style = DetectionCapsStyle.copy(
             fontSize = 7.sp,
             lineHeight = 9.sp,
             fontWeight = FontWeight.Bold
         ),
-        color = DetectionGreenDark
+        color = if (isActive) DetectionGreenDark else Color.Gray
     )
 }
 
-@Composable
-private fun MotionPulseIndicator() {
+ @Composable
+private fun MotionPulseIndicator(intensity: Float, liveLevel: Float) {
+    // liveLevel is normalized roughly 0..1 for motion magnitude
+    val scale = 0.8f + (liveLevel * 1.5f) // Much more sensitive for real-time feedback
     Box(
         modifier = Modifier.size(24.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .size(24.dp)
-                .background(DetectionPulseOuter, CircleShape)
+                .size(24.dp * scale)
+                .background(
+                    if (intensity > 0.5f) Color.Red.copy(alpha = 0.2f) else DetectionPulseOuter, 
+                    CircleShape
+                )
         )
         Box(
             modifier = Modifier
-                .size(14.dp)
-                .background(DetectionPulseMid, CircleShape)
+                .size(14.dp * scale)
+                .background(
+                    if (intensity > 0.5f) Color.Red.copy(alpha = 0.4f) else DetectionPulseMid, 
+                    CircleShape
+                )
         )
         Box(
             modifier = Modifier
                 .size(7.dp)
-                .background(DetectionPulseCore, CircleShape)
+                .background(
+                    if (intensity > 0.5f) Color.Red else DetectionPulseCore, 
+                    CircleShape
+                )
         )
     }
 }
 
 @Composable
-private fun LiveAiAnalysisCard() {
+private fun AudioWaveIndicator(intensity: Float, liveLevel: Float) {
+    // liveLevel is RMS volume 0..1
+    Row(
+        modifier = Modifier.height(24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        repeat(8) { index ->
+            val heightFactor = when(index) {
+                0, 7 -> 0.3f
+                1, 6 -> 0.6f
+                2, 5 -> 0.8f
+                else -> 1.0f
+            }
+            // Use liveLevel for height to show it's working, intensity for color
+            val barHeight = 4.dp + (20.dp * liveLevel * heightFactor)
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(barHeight)
+                    .background(
+                        if (intensity > 0.5f) Color.Red else DetectionNavy, 
+                        RoundedCornerShape(2.dp)
+                    )
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveAiAnalysisCard(
+    logs: List<AnalysisLog>,
+    audioHistory: List<Float>,
+    motionHistory: List<Float>
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
@@ -363,18 +474,99 @@ private fun LiveAiAnalysisCard() {
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
-            AnalysisRow(
-                title = "Acoustic fingerprint verified",
-                subtitle = "Matched against \"Home Standard\" profile.",
-                time = "12:44:02"
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            AnalysisRow(
-                title = "Neural path clearing",
-                subtitle = "Optimizing detection threshold for\nambient wind noise.",
-                time = "12:43:58"
+            
+            // Probability Graph
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(80.dp)
+                    .background(Color.White, RoundedCornerShape(10.dp))
+                    .padding(8.dp)
+            ) {
+                ProbabilityGraph(
+                    audioHistory = audioHistory,
+                    motionHistory = motionHistory,
+                    modifier = Modifier.fillMaxSize()
+                )
+                
+                // Legend
+                Column(
+                    modifier = Modifier.align(Alignment.TopEnd),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.size(6.dp).background(DetectionNavy, CircleShape))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Audio", style = DetectionBodyStyle.copy(fontSize = 7.sp), color = DetectionBodyMuted)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.size(6.dp).background(DetectionPurple, CircleShape))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Motion", style = DetectionBodyStyle.copy(fontSize = 7.sp), color = DetectionBodyMuted)
+                    }
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(12.dp))
+            
+            logs.forEachIndexed { index, log ->
+                AnalysisRow(
+                    title = log.title,
+                    subtitle = log.subtitle,
+                    time = log.time
+                )
+                if (index < logs.size - 1) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProbabilityGraph(
+    audioHistory: List<Float>,
+    motionHistory: List<Float>,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val width = size.width
+        val height = size.height
+        val maxPoints = 20
+        
+        // Draw Grid
+        val gridLines = 4
+        for (i in 0..gridLines) {
+            val y = height * (i.toFloat() / gridLines)
+            drawLine(
+                color = Color.LightGray.copy(alpha = 0.2f),
+                start = Offset(0f, y),
+                end = Offset(width, y),
+                strokeWidth = 1.dp.toPx()
             )
         }
+
+        // Helper to draw a line
+        fun drawLineGraph(data: List<Float>, color: Color) {
+            if (data.size < 2) return
+            val path = Path()
+            val xStep = width / (maxPoints - 1)
+            
+            data.forEachIndexed { index, value ->
+                val x = index * xStep
+                val y = height - (value.coerceIn(0f, 1f) * height)
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            
+            drawPath(
+                path = path,
+                color = color,
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+        }
+
+        drawLineGraph(audioHistory, DetectionNavy)
+        drawLineGraph(motionHistory, DetectionPurple)
     }
 }
 
@@ -408,8 +600,8 @@ private fun AnalysisRow(
                 Text(
                     text = title,
                     style = DetectionBodyStyle.copy(
-                        fontSize = 8.sp,
-                        lineHeight = 10.sp,
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = DetectionText
@@ -418,8 +610,8 @@ private fun AnalysisRow(
                 Text(
                     text = subtitle,
                     style = DetectionBodyStyle.copy(
-                        fontSize = 6.sp,
-                        lineHeight = 9.sp,
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
                         fontWeight = FontWeight.Medium
                     ),
                     color = DetectionBodyMuted
@@ -429,8 +621,8 @@ private fun AnalysisRow(
             Text(
                 text = time,
                 style = DetectionBodyStyle.copy(
-                    fontSize = 6.sp,
-                    lineHeight = 8.sp,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
                     fontWeight = FontWeight.Medium
                 ),
                 color = DetectionTimestamp,
@@ -636,6 +828,36 @@ private fun ModuleIcon(
                     style = stroke
                 )
             }
+            DetectionModuleIcon.Watch -> {
+                val stroke = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                // Draw Watch Strap
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(size.width * 0.35f, size.height * 0.05f),
+                    size = Size(size.width * 0.30f, size.height * 0.15f),
+                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                )
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(size.width * 0.35f, size.height * 0.80f),
+                    size = Size(size.width * 0.30f, size.height * 0.15f),
+                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+                )
+                // Draw Watch Body
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(size.width * 0.22f, size.height * 0.20f),
+                    size = Size(size.width * 0.56f, size.height * 0.60f),
+                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                    style = stroke
+                )
+                // Draw Heart center
+                drawCircle(
+                    color = Color.White,
+                    radius = size.minDimension * 0.08f,
+                    center = Offset(size.width * 0.50f, size.height * 0.50f)
+                )
+            }
         }
     }
 }
@@ -805,7 +1027,8 @@ private enum class BottomNavType {
 
 private enum class DetectionModuleIcon {
     Microphone,
-    Motion
+    Motion,
+    Watch
 }
 
 private val DetectionBackground = Color(0xFFF4F5F8)
@@ -848,6 +1071,127 @@ private val DetectionCapsStyle = TextStyle(
     fontWeight = FontWeight.Medium,
     letterSpacing = 0.9.sp
 )
+
+@Composable
+private fun SmartwatchBiometricsCard(
+    isWatchConnected: Boolean,
+    watchHeartRate: Int?
+) {
+    val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "pulse")
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 1.0f,
+        targetValue = 1.3f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "heartPulse"
+    )
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White,
+        shadowElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .background(DetectionIconCircle, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    ModuleIcon(
+                        type = DetectionModuleIcon.Watch,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Smartwatch Sync",
+                    style = DetectionBodyStyle.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = DetectionNavy
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                ActivePill(isActive = isWatchConnected)
+            }
+            
+            Spacer(modifier = Modifier.height(16.dp))
+
+            if (isWatchConnected) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // Pulsing heart animation using canvas
+                    Canvas(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .graphicsLayer {
+                                scaleX = pulseScale
+                                scaleY = pulseScale
+                            }
+                    ) {
+                        val path = Path().apply {
+                            val width = size.width
+                            val height = size.height
+                            
+                            // Heart path
+                            moveTo(width / 2f, height * 0.25f)
+                            cubicTo(width * 0.20f, height * 0.05f, 0f, height * 0.35f, width / 2f, height * 0.85f)
+                            cubicTo(width, height * 0.35f, width * 0.80f, height * 0.05f, width / 2f, height * 0.25f)
+                            close()
+                        }
+                        drawPath(path = path, color = Color(0xFFFF5252))
+                    }
+
+                    Column {
+                        Text(
+                            text = if (watchHeartRate != null && watchHeartRate > 0) "$watchHeartRate bpm" else "-- bpm",
+                            style = DetectionBodyStyle.copy(
+                                fontSize = 28.sp,
+                                lineHeight = 32.sp,
+                                fontWeight = FontWeight.Black
+                            ),
+                            color = Color(0xFFFF5252)
+                        )
+                        Text(
+                            text = "Real-time Telemetry Active",
+                            style = DetectionBodyStyle.copy(
+                                fontSize = 9.sp,
+                                lineHeight = 11.sp
+                            ),
+                            color = DetectionBodyMuted
+                        )
+                    }
+                }
+            } else {
+                Text(
+                    text = "No active smartwatch detected. Tap Settings > Pair Smartwatch to link your Wear OS device.",
+                    style = DetectionBodyStyle.copy(
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp
+                    ),
+                    color = DetectionBodyMuted
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+    }
+}
 
 @Preview(name = "Detection Status", showBackground = true, backgroundColor = 0xFFF4F5F8)
 @Composable

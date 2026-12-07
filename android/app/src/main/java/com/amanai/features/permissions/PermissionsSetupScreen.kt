@@ -43,15 +43,87 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.amanai.app.theme.AmanAiTheme
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import android.net.Uri
+import android.provider.Settings
+
 @Composable
 fun PermissionsSetupScreen(
     modifier: Modifier = Modifier,
     onCompleteSetup: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
     onWeatherClick: () -> Unit = {},
     onForecastClick: () -> Unit = {},
     onSafetyClick: () -> Unit = {},
-    onSettingsClick: () -> Unit = {}
+    onSettingsClick: () -> Unit = {},
+    onChangePinClick: () -> Unit = {},
+    viewModel: PermissionsViewModel = viewModel()
 ) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Observe lifecycle to refresh permissions when returning to the app
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.checkPermissions(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Permission Launchers
+    val microphoneLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        viewModel.updatePermissionStatus(android.Manifest.permission.RECORD_AUDIO, isGranted)
+    }
+
+    val activityLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        viewModel.updatePermissionStatus(android.Manifest.permission.ACTIVITY_RECOGNITION, isGranted)
+    }
+
+    val locationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val isGranted = permissions[android.Manifest.permission.ACCESS_FINE_LOCATION] == true
+        viewModel.updatePermissionStatus(android.Manifest.permission.ACCESS_FINE_LOCATION, isGranted)
+    }
+
+    val notificationsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        viewModel.updatePermissionStatus(android.Manifest.permission.POST_NOTIFICATIONS, isGranted)
+    }
+
+    val smsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        viewModel.updatePermissionStatus(android.Manifest.permission.SEND_SMS, isGranted)
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        viewModel.updatePermissionStatus(android.Manifest.permission.CAMERA, isGranted)
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -68,7 +140,8 @@ fun PermissionsSetupScreen(
         PermissionsHeader(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .statusBarsPadding()
+                .statusBarsPadding(),
+            onBack = onBack
         )
 
         Column(
@@ -103,10 +176,26 @@ fun PermissionsSetupScreen(
                 icon = PermissionIconType.Microphone,
                 title = "Microphone",
                 description = "Allows the system to detect audio\ndistress signals and environmental\nhazards through sound analysis.",
-                badgeText = "REQUIRED",
-                badgeColor = PermissionsBadgeRequired
+                badgeText = if (uiState.isMicrophoneGranted) "ENABLED" else "REQUIRED",
+                badgeColor = if (uiState.isMicrophoneGranted) PermissionsBadgeEnabled else PermissionsBadgeRequired
             ) {
-                PermissionActionButton(text = "Grant Access")
+                ToggleFooter(
+                    isEnabled = uiState.isMicrophoneGranted,
+                    enabledText = "Microphone access enabled",
+                    disabledText = "Enable microphone access",
+                    onToggle = {
+                        try {
+                            if (uiState.isMicrophoneGranted) {
+                                openAppSettings(context)
+                            } else {
+                                microphoneLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("AMAN-AI", "Error launching microphone permission: ${e.message}")
+                            openAppSettings(context)
+                        }
+                    }
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -115,10 +204,30 @@ fun PermissionsSetupScreen(
                 icon = PermissionIconType.Activity,
                 title = "Physical Activity",
                 description = "Detects sudden falls or unusual\nmovement patterns to trigger safety\nprotocols automatically.",
-                badgeText = "ENABLED",
-                badgeColor = PermissionsBadgeEnabled
+                badgeText = if (uiState.isActivityGranted) "ENABLED" else "REQUIRED",
+                badgeColor = if (uiState.isActivityGranted) PermissionsBadgeEnabled else PermissionsBadgeRequired
             ) {
-                StatusFooter(text = "Activated")
+                ToggleFooter(
+                    isEnabled = uiState.isActivityGranted,
+                    enabledText = "Activity tracking enabled",
+                    disabledText = "Enable activity tracking",
+                    onToggle = {
+                        try {
+                            if (uiState.isActivityGranted) {
+                                openAppSettings(context)
+                            } else {
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                    activityLauncher.launch(android.Manifest.permission.ACTIVITY_RECOGNITION)
+                                } else {
+                                    viewModel.updatePermissionStatus(android.Manifest.permission.ACTIVITY_RECOGNITION, true)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("AMAN-AI", "Error launching activity permission: ${e.message}")
+                            openAppSettings(context)
+                        }
+                    }
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -127,10 +236,31 @@ fun PermissionsSetupScreen(
                 icon = PermissionIconType.Location,
                 title = "Location",
                 description = "Essential for precise atmospheric\nweather forecasting and pinpointing\nhelp in emergencies.",
-                badgeText = null,
-                badgeColor = Color.Transparent
+                badgeText = if (uiState.isLocationGranted) "ENABLED" else "REQUIRED",
+                badgeColor = if (uiState.isLocationGranted) PermissionsBadgeEnabled else PermissionsBadgeRequired
             ) {
-                PermissionActionButton(text = "Set to \"Always\"")
+                ToggleFooter(
+                    isEnabled = uiState.isLocationGranted,
+                    enabledText = "Location access enabled",
+                    disabledText = "Enable location access",
+                    onToggle = {
+                        try {
+                            if (uiState.isLocationGranted) {
+                                openAppSettings(context)
+                            } else {
+                                locationLauncher.launch(
+                                    arrayOf(
+                                        android.Manifest.permission.ACCESS_FINE_LOCATION,
+                                        android.Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
+                                )
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("AMAN-AI", "Error launching location permission: ${e.message}")
+                            openAppSettings(context)
+                        }
+                    }
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -139,10 +269,91 @@ fun PermissionsSetupScreen(
                 icon = PermissionIconType.Notifications,
                 title = "Notifications",
                 description = "Real-time alerts for impending severe\nweather or critical security updates.",
-                badgeText = null,
-                badgeColor = Color.Transparent
+                badgeText = if (uiState.isNotificationsGranted) "ENABLED" else null,
+                badgeColor = if (uiState.isNotificationsGranted) PermissionsBadgeEnabled else Color.Transparent
             ) {
-                ToggleFooter()
+                ToggleFooter(
+                    isEnabled = uiState.isNotificationsGranted,
+                    enabledText = "Push alerts enabled",
+                    disabledText = "Enable push alerts",
+                    onToggle = {
+                        try {
+                            if (uiState.isNotificationsGranted) {
+                                openAppSettings(context)
+                            } else {
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                                    notificationsLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    // Open notification settings for the app
+                                    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(intent)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("AMAN-AI", "Error opening notification settings: ${e.message}")
+                            openAppSettings(context)
+                        }
+                    }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            PermissionCard(
+                icon = PermissionIconType.SMS,
+                title = "Emergency SMS",
+                description = "Sends automated status reports to\nyour trusted contacts during high-risk\nevents.",
+                badgeText = if (uiState.isSmsGranted) "ENABLED" else "REQUIRED",
+                badgeColor = if (uiState.isSmsGranted) PermissionsBadgeEnabled else PermissionsBadgeRequired
+            ) {
+                ToggleFooter(
+                    isEnabled = uiState.isSmsGranted,
+                    enabledText = "Automated SMS enabled",
+                    disabledText = "Enable automated SMS",
+                    onToggle = {
+                        try {
+                            if (uiState.isSmsGranted) {
+                                openAppSettings(context)
+                            } else {
+                                smsLauncher.launch(android.Manifest.permission.SEND_SMS)
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("AMAN-AI", "Error launching SMS permission: ${e.message}")
+                            openAppSettings(context)
+                        }
+                    }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            PermissionCard(
+                icon = PermissionIconType.Camera,
+                title = "Camera",
+                description = "Required to scan contact QR codes for\nsecure, instant pairing and trusted\nnetwork expansion.",
+                badgeText = if (uiState.isCameraGranted) "ENABLED" else "REQUIRED",
+                badgeColor = if (uiState.isCameraGranted) PermissionsBadgeEnabled else PermissionsBadgeRequired
+            ) {
+                ToggleFooter(
+                    isEnabled = uiState.isCameraGranted,
+                    enabledText = "Camera access enabled",
+                    disabledText = "Enable camera access",
+                    onToggle = {
+                        try {
+                            if (uiState.isCameraGranted) {
+                                openAppSettings(context)
+                            } else {
+                                cameraLauncher.launch(android.Manifest.permission.CAMERA)
+                            }
+                        } catch (e: Exception) {
+                            android.util.Log.e("AMAN-AI", "Error launching camera permission: ${e.message}")
+                            openAppSettings(context)
+                        }
+                    }
+                )
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -151,15 +362,99 @@ fun PermissionsSetupScreen(
                 icon = PermissionIconType.Battery,
                 title = "Battery Optimization",
                 description = "Exempt AMAN-AI from battery\nrestrictions to ensure 24/7 background\nsentinel services.",
-                badgeText = null,
-                badgeColor = Color.Transparent
+                badgeText = if (uiState.isBatteryOptimized) "ENABLED" else null,
+                badgeColor = if (uiState.isBatteryOptimized) PermissionsBadgeEnabled else Color.Transparent
             ) {
-                PermissionActionButton(text = "Settings")
+                ToggleFooter(
+                    isEnabled = uiState.isBatteryOptimized,
+                    enabledText = "Battery restrictions disabled",
+                    disabledText = "Disable battery restrictions",
+                    onToggle = {
+                        try {
+                            // First try direct request (requires permission in manifest)
+                            val intent = Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                data = android.net.Uri.parse("package:${context.packageName}")
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        } catch (e: Exception) {
+                            android.util.Log.w("AMAN-AI", "Could not use direct battery request, falling back to list: ${e.message}")
+                            try {
+                                val intent = Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            } catch (e2: Exception) {
+                                android.util.Log.e("AMAN-AI", "Could not open battery settings: ${e2.message}")
+                                openAppSettings(context)
+                            }
+                        }
+                    }
+                )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(24.dp))
+            Text(
+                text = "Security Vault",
+                style = PermissionsTitleStyle.copy(fontSize = 18.sp, lineHeight = 22.sp),
+                color = PermissionsLavender,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Start
+            )
+            Spacer(modifier = Modifier.height(14.dp))
 
-            CompleteSetupButton(onClick = onCompleteSetup)
+            PermissionCard(
+                icon = PermissionIconType.Pin,
+                title = "Master PIN",
+                description = "Secure access to your sensitive logs\nand emergency settings.",
+                badgeText = if (uiState.hasPinSet) "ACTIVE" else "NOT SET",
+                badgeColor = if (uiState.hasPinSet) PermissionsBadgeEnabled else PermissionsBadgeRequired
+            ) {
+                PermissionActionButton(
+                    text = if (uiState.hasPinSet) "Change PIN" else "Set Up PIN",
+                    onClick = { onChangePinClick() }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            PermissionCard(
+                icon = PermissionIconType.Biometric,
+                title = "Biometric Unlock",
+                description = "Use FaceID or Fingerprint for faster\nand more secure vault access.",
+                badgeText = if (uiState.isBiometricEnabled) "ENABLED" else null,
+                badgeColor = if (uiState.isBiometricEnabled) PermissionsBadgeEnabled else Color.Transparent
+            ) {
+                ToggleFooter(
+                    isEnabled = uiState.isBiometricEnabled,
+                    enabledText = "Biometric unlock enabled",
+                    disabledText = "Enable biometric unlock",
+                    onToggle = { 
+                        viewModel.toggleBiometric(context, !uiState.isBiometricEnabled) {
+                            // If enrollment needed, open system security settings
+                            try {
+                                val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                                    Intent(android.provider.Settings.ACTION_BIOMETRIC_ENROLL).apply {
+                                        putExtra(android.provider.Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                                    }
+                                } else {
+                                    Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
+                                }
+                                context.startActivity(intent)
+                            } catch (e: Exception) {
+                                // Ignore or handle gracefully
+                            }
+                        }
+                    }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+            val isReady = uiState.allRequiredGranted
+            CompleteSetupButton(
+                onClick = onCompleteSetup,
+                isEnabled = isReady
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -187,7 +482,10 @@ fun PermissionsSetupScreen(
 }
 
 @Composable
-private fun PermissionsHeader(modifier: Modifier = Modifier) {
+private fun PermissionsHeader(
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null
+) {
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -201,6 +499,17 @@ private fun PermissionsHeader(modifier: Modifier = Modifier) {
                 .padding(horizontal = 15.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (onBack != null) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clickable(onClick = onBack),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BackArrowIcon(modifier = Modifier.size(16.dp), tint = PermissionsNavy)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             SmallCloudMark(modifier = Modifier.size(width = 15.dp, height = 10.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text(
@@ -228,7 +537,8 @@ private fun PermissionCard(
     footer: @Composable () -> Unit
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = PermissionsCard,
         shadowElevation = 0.dp
@@ -304,11 +614,19 @@ private fun PermissionBadge(text: String, color: Color) {
 }
 
 @Composable
-private fun PermissionActionButton(text: String) {
+private fun PermissionActionButton(
+    text: String,
+    isRevoke: Boolean = false,
+    onClick: () -> Unit = {}
+) {
     Box(
         modifier = Modifier
             .height(22.dp)
-            .background(Color.White, RoundedCornerShape(12.dp))
+            .background(
+                if (isRevoke) Color.White.copy(alpha = 0.2f) else Color.White,
+                RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -319,8 +637,20 @@ private fun PermissionActionButton(text: String) {
                 lineHeight = 10.sp,
                 fontWeight = FontWeight.Bold
             ),
-            color = PermissionsNavy
+            color = if (isRevoke) Color.White else PermissionsNavy
         )
+    }
+}
+
+private fun openAppSettings(context: android.content.Context) {
+    try {
+        val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = android.net.Uri.fromParts("package", context.packageName, null)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (e: Exception) {
+        android.util.Log.e("AMAN-AI", "Could not open app settings: ${e.message}")
     }
 }
 
@@ -346,13 +676,20 @@ private fun StatusFooter(text: String) {
 }
 
 @Composable
-private fun ToggleFooter() {
+private fun ToggleFooter(
+    isEnabled: Boolean = false,
+    enabledText: String = "Push alerts enabled",
+    disabledText: String = "Enable push alerts",
+    onToggle: () -> Unit = {}
+) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Push alerts enabled",
+            text = if (isEnabled) enabledText else disabledText,
             style = PermissionsBodyStyle.copy(
                 fontSize = 8.sp,
                 lineHeight = 10.sp,
@@ -365,9 +702,12 @@ private fun ToggleFooter() {
             modifier = Modifier
                 .width(24.dp)
                 .height(12.dp)
-                .background(PermissionsToggleTrack, RoundedCornerShape(8.dp))
+                .background(
+                    if (isEnabled) PermissionsToggleTrack else Color.Gray.copy(alpha = 0.3f), 
+                    RoundedCornerShape(8.dp)
+                )
                 .padding(horizontal = 1.dp),
-            contentAlignment = Alignment.CenterEnd
+            contentAlignment = if (isEnabled) Alignment.CenterEnd else Alignment.CenterStart
         ) {
             Box(
                 modifier = Modifier
@@ -379,25 +719,25 @@ private fun ToggleFooter() {
 }
 
 @Composable
-private fun CompleteSetupButton(onClick: () -> Unit) {
+private fun CompleteSetupButton(onClick: () -> Unit, isEnabled: Boolean = true) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .height(37.dp)
-            .clickable(onClick = onClick),
+            .then(if (isEnabled) Modifier.clickable(onClick = onClick) else Modifier),
         shape = RoundedCornerShape(18.dp),
-        color = PermissionsNavy,
+        color = if (isEnabled) PermissionsNavy else PermissionsNavy.copy(alpha = 0.5f),
         shadowElevation = 0.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
-                text = "Complete Setup",
+                text = if (isEnabled) "Complete Setup" else "Grant Required Permissions",
                 style = PermissionsBodyStyle.copy(
                     fontSize = 11.sp,
                     lineHeight = 13.sp,
                     fontWeight = FontWeight.Bold
                 ),
-                color = Color.White
+                color = if (isEnabled) Color.White else Color.White.copy(alpha = 0.6f)
             )
         }
     }
@@ -593,6 +933,16 @@ private fun PermissionFeatureIcon(
                 drawLine(tint, Offset(size.width * 0.37f, size.height * 0.54f), Offset(size.width * 0.50f, size.height * 0.54f), strokeWidth = 1.4.dp.toPx(), cap = StrokeCap.Round)
                 drawLine(tint, Offset(size.width * 0.50f, size.height * 0.54f), Offset(size.width * 0.42f, size.height * 0.78f), strokeWidth = 1.4.dp.toPx(), cap = StrokeCap.Round)
             }
+            PermissionIconType.Pin -> {
+                drawCircle(tint, radius = size.minDimension * 0.25f, center = Offset(size.width / 2f, size.height * 0.35f), style = stroke)
+                drawRect(tint, topLeft = Offset(size.width * 0.25f, size.height * 0.55f), size = Size(size.width * 0.5f, size.height * 0.35f), style = stroke)
+                drawCircle(tint, radius = 2.dp.toPx(), center = Offset(size.width / 2f, size.height * 0.7f))
+            }
+            PermissionIconType.Biometric -> {
+                drawArc(tint, 180f, 180f, false, Offset(size.width * 0.2f, size.height * 0.2f), Size(size.width * 0.6f, size.height * 0.6f), style = stroke)
+                drawArc(tint, 180f, 180f, false, Offset(size.width * 0.3f, size.height * 0.35f), Size(size.width * 0.4f, size.height * 0.4f), style = stroke)
+                drawArc(tint, 180f, 180f, false, Offset(size.width * 0.4f, size.height * 0.5f), Size(size.width * 0.2f, size.height * 0.2f), style = stroke)
+            }
             PermissionIconType.Weather, PermissionIconType.Forecast -> {
                 drawCircle(tint, radius = size.minDimension * 0.18f, center = Offset(size.width * 0.38f, size.height * 0.58f))
                 drawCircle(tint, radius = size.minDimension * 0.23f, center = Offset(size.width * 0.56f, size.height * 0.50f))
@@ -605,13 +955,13 @@ private fun PermissionFeatureIcon(
                 val path = Path().apply {
                     moveTo(size.width * 0.50f, size.height * 0.10f)
                     lineTo(size.width * 0.78f, size.height * 0.22f)
-                    lineTo(size.width * 0.72f, size.height * 0.60f)
-                    quadraticBezierTo(size.width * 0.66f, size.height * 0.80f, size.width * 0.50f, size.height * 0.92f)
-                    quadraticBezierTo(size.width * 0.34f, size.height * 0.80f, size.width * 0.28f, size.height * 0.60f)
+                    lineTo(size.width * 0.78f, size.height * 0.55f)
+                    cubicTo(size.width * 0.78f, size.height * 0.75f, size.width * 0.50f, size.height * 0.90f, size.width * 0.50f, size.height * 0.90f)
+                    cubicTo(size.width * 0.50f, size.height * 0.90f, size.width * 0.22f, size.height * 0.75f, size.width * 0.22f, size.height * 0.55f)
                     lineTo(size.width * 0.22f, size.height * 0.22f)
                     close()
                 }
-                drawPath(path = path, color = tint)
+                drawPath(path = path, color = tint, style = stroke)
             }
             PermissionIconType.Settings -> {
                 drawCircle(tint, radius = size.minDimension * 0.30f, center = Offset(size.width / 2f, size.height / 2f), style = stroke)
@@ -627,7 +977,54 @@ private fun PermissionFeatureIcon(
                     )
                 }
             }
+            PermissionIconType.SMS -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(size.width * 0.15f, size.height * 0.25f),
+                    size = Size(size.width * 0.7f, size.height * 0.45f),
+                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                    style = stroke
+                )
+                drawLine(tint, Offset(size.width * 0.15f, size.height * 0.25f), Offset(size.width * 0.50f, size.height * 0.45f), strokeWidth = 1.4.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(tint, Offset(size.width * 0.85f, size.height * 0.25f), Offset(size.width * 0.50f, size.height * 0.45f), strokeWidth = 1.4.dp.toPx(), cap = StrokeCap.Round)
+            }
+            PermissionIconType.Camera -> {
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(size.width * 0.15f, size.height * 0.30f),
+                    size = Size(size.width * 0.70f, size.height * 0.50f),
+                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+                    style = stroke
+                )
+                drawRect(
+                    color = tint,
+                    topLeft = Offset(size.width * 0.35f, size.height * 0.22f),
+                    size = Size(size.width * 0.30f, size.height * 0.08f),
+                    style = stroke
+                )
+                drawCircle(
+                    color = tint,
+                    radius = size.minDimension * 0.15f,
+                    center = Offset(size.width * 0.50f, size.height * 0.55f),
+                    style = stroke
+                )
+                drawCircle(
+                    color = tint,
+                    radius = 2.dp.toPx(),
+                    center = Offset(size.width * 0.72f, size.height * 0.42f)
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun BackArrowIcon(modifier: Modifier = Modifier, tint: Color) {
+    Canvas(modifier = modifier) {
+        val stroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawLine(tint, Offset(size.width * 0.8f, size.height * 0.5f), Offset(size.width * 0.2f, size.height * 0.5f), strokeWidth = stroke.width, cap = stroke.cap)
+        drawLine(tint, Offset(size.width * 0.45f, size.height * 0.25f), Offset(size.width * 0.2f, size.height * 0.5f), strokeWidth = stroke.width, cap = stroke.cap)
+        drawLine(tint, Offset(size.width * 0.45f, size.height * 0.75f), Offset(size.width * 0.2f, size.height * 0.5f), strokeWidth = stroke.width, cap = stroke.cap)
     }
 }
 
@@ -637,10 +1034,14 @@ private enum class PermissionIconType {
     Location,
     Notifications,
     Battery,
+    Pin,
+    Biometric,
     Weather,
     Forecast,
     Safety,
-    Settings
+    Settings,
+    SMS,
+    Camera
 }
 
 private val PermissionsBlueTop = Color(0xFF09107C)
